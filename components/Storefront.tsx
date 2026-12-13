@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef, startTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
@@ -82,6 +82,219 @@ function calculateItemUnitPrice(product: Product, grams: number, cut: string): n
   return Math.round(base + cutCost);
 }
 
+function resetContainerScrollInstant(scroller: HTMLDivElement | null) {
+  if (!scroller) {
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+    return;
+  }
+
+  scroller.scrollTo({ top: 0, behavior: "instant" });
+
+  // On coarse touch screens (iOS Safari / Android Chrome), flush native momentum inertia
+  // so ongoing swipe velocity cannot drift the destination tab after switching.
+  if (
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(pointer: coarse)").matches
+  ) {
+    scroller.style.overflowY = "hidden";
+    scroller.scrollTop = 0;
+    window.requestAnimationFrame(() => {
+      scroller.style.overflowY = "";
+    });
+  }
+}
+
+const DOUBLE_TAP_INTERVAL_MS = 320;
+
+function BottomNavDock({
+  activeTab,
+  isSearching,
+  hasActiveOngoingOrder,
+  openTicketsCount,
+  hasReferralCredit,
+  onSelectTab,
+  onDoubleTapHome,
+}: {
+  activeTab: AppTab;
+  isSearching: boolean;
+  hasActiveOngoingOrder: boolean;
+  openTicketsCount: number;
+  hasReferralCredit: boolean;
+  onSelectTab: (tab: AppTab) => void;
+  onDoubleTapHome: () => void;
+}) {
+  const navPointerRef = useRef<{
+    pointerId: number;
+    tab: AppTab;
+    startX: number;
+    startY: number;
+  } | null>(null);
+  const lastNavTouchDecisionRef = useRef<{ tab: AppTab; at: number } | null>(null);
+  const lastHomeTapAtRef = useRef<number>(0);
+
+  const handleNavTrigger = useCallback(
+    (tabId: AppTab, tapTimestamp: number) => {
+      if (tabId !== "home") {
+        lastHomeTapAtRef.current = 0;
+        onSelectTab(tabId);
+        return;
+      }
+
+      const isDoubleTap =
+        lastHomeTapAtRef.current > 0 &&
+        tapTimestamp - lastHomeTapAtRef.current <= DOUBLE_TAP_INTERVAL_MS;
+
+      if (isDoubleTap) {
+        lastHomeTapAtRef.current = 0;
+        onSelectTab("home");
+        onDoubleTapHome();
+        return;
+      }
+
+      lastHomeTapAtRef.current = tapTimestamp;
+      onSelectTab("home");
+    },
+    [onSelectTab, onDoubleTapHome]
+  );
+
+  const navItems: {
+    id: AppTab;
+    label: string;
+    icon: typeof IconHomeKitchen;
+    hasDot?: boolean;
+  }[] = [
+    { id: "home", label: "Home", icon: IconHomeKitchen },
+    { id: "categories", label: "Categories", icon: IconBentoCategories },
+    {
+      id: "orders",
+      label: "Orders",
+      icon: IconMandiBasket,
+      hasDot: hasActiveOngoingOrder,
+    },
+    {
+      id: "account",
+      label: "Account",
+      icon: IconProfileUser,
+      hasDot: openTicketsCount > 0 || hasReferralCredit,
+    },
+  ];
+
+  return (
+    <nav
+      aria-label="Primary App Navigation"
+      className="fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-[440px] z-40 prepit-glass-dock rounded-full p-1.5 touch-manipulation select-none"
+    >
+      <div className="grid grid-cols-4 gap-1">
+        {navItems.map((nav) => {
+          const Icon = nav.icon;
+          const isActive = activeTab === nav.id && !isSearching;
+          return (
+            <motion.button
+              key={nav.id}
+              type="button"
+              whileTap={{ scale: 0.92 }}
+              onPointerDown={(e) => {
+                if (e.pointerType === "mouse") return;
+                navPointerRef.current = {
+                  pointerId: e.pointerId,
+                  tab: nav.id,
+                  startX: e.clientX,
+                  startY: e.clientY,
+                };
+              }}
+              onPointerCancel={(e) => {
+                if (e.pointerType === "mouse") return;
+                navPointerRef.current = null;
+                lastNavTouchDecisionRef.current = {
+                  tab: nav.id,
+                  at: e.timeStamp,
+                };
+              }}
+              onPointerUp={(e) => {
+                if (e.pointerType === "mouse") return;
+                const gesture = navPointerRef.current;
+                navPointerRef.current = null;
+                if (
+                  !gesture ||
+                  gesture.pointerId !== e.pointerId ||
+                  gesture.tab !== nav.id
+                ) {
+                  return;
+                }
+                lastNavTouchDecisionRef.current = {
+                  tab: nav.id,
+                  at: e.timeStamp,
+                };
+                const moved = Math.hypot(
+                  e.clientX - gesture.startX,
+                  e.clientY - gesture.startY
+                );
+                const rect = e.currentTarget.getBoundingClientRect();
+                const withinBounds =
+                  e.clientX >= rect.left - 10 &&
+                  e.clientX <= rect.right + 10 &&
+                  e.clientY >= rect.top - 10 &&
+                  e.clientY <= rect.bottom + 10;
+                if (moved > 12 || !withinBounds) {
+                  return;
+                }
+                handleNavTrigger(nav.id, e.timeStamp);
+              }}
+              onClick={(e) => {
+                const recentTouch = lastNavTouchDecisionRef.current;
+                if (
+                  e.detail !== 0 &&
+                  recentTouch &&
+                  recentTouch.tab === nav.id &&
+                  e.timeStamp - recentTouch.at < 500
+                ) {
+                  lastNavTouchDecisionRef.current = null;
+                  return;
+                }
+                handleNavTrigger(nav.id, e.timeStamp);
+              }}
+              onDoubleClick={
+                nav.id === "home" ? (e) => e.preventDefault() : undefined
+              }
+              className="relative flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 py-2 px-2 rounded-full touch-manipulation select-none"
+            >
+              {isActive && (
+                <motion.span
+                  layoutId="bottom-nav-pill"
+                  transition={IOS_SPRING}
+                  className="absolute inset-0 rounded-full bg-[#0D4F3C] shadow-md shadow-[#0D4F3C]/25"
+                />
+              )}
+
+              <div className="relative z-10">
+                <Icon
+                  className={`w-4 h-4 sm:w-[17px] sm:h-[17px] transition-colors ${
+                    isActive ? "text-[#D9F99D]" : "text-[#5C6B63]"
+                  }`}
+                />
+                {nav.hasDot && (
+                  <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-[#D9F99D] ring-2 ring-[#0D4F3C]" />
+                )}
+              </div>
+              <span
+                className={`relative z-10 text-[10px] sm:text-xs tracking-tight transition-colors ${
+                  isActive
+                    ? "font-extrabold text-[#D9F99D]"
+                    : "font-bold text-[#5C6B63]"
+                }`}
+              >
+                {nav.label}
+              </span>
+            </motion.button>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
 type ExtendedStoreSettings = StoreSettings & {
   self_delivery_radius_km?: number;
   max_extended_radius_km?: number;
@@ -136,8 +349,8 @@ function generateComplaintCode(): string {
 }
 
 export default function Storefront({
-  products,
-  settings,
+  products: initialProducts,
+  settings: initialSettings,
 }: {
   products: Product[];
   settings: StoreSettings;
@@ -145,7 +358,14 @@ export default function Storefront({
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
   const chatBottomRef = useRef<HTMLDivElement | null>(null);
+  const [freshCatalog, setFreshCatalog] = useState<{
+    products: Product[];
+    settings: StoreSettings;
+  } | null>(null);
+  const products = freshCatalog?.products ?? initialProducts;
+  const settings = freshCatalog?.settings ?? initialSettings;
   const extSettings = settings as ExtendedStoreSettings;
+  const refreshInFlightRef = useRef(false);
 
   const [activeTab, setActiveTab] = useState<AppTab>("home");
   const [mountedTabs, setMountedTabs] = useState<Record<AppTab, boolean>>({
@@ -156,6 +376,7 @@ export default function Storefront({
   });
   const activeTabRef = useRef<AppTab>("home");
   const prevCommittedTabRef = useRef<AppTab>("home");
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const [supportOpenSignal, setSupportOpenSignal] = useState(0);
 
   const [user, setUser] = useState<User | null>(null);
@@ -234,10 +455,9 @@ export default function Storefront({
   }, [user]);
 
   useLayoutEffect(() => {
-    if (typeof window === "undefined") return;
     if (prevCommittedTabRef.current === activeTab) return;
     prevCommittedTabRef.current = activeTab;
-    window.scrollTo({ top: 0, behavior: "instant" });
+    resetContainerScrollInstant(scrollContainerRef.current);
   }, [activeTab]);
 
   const switchTab = useCallback(
@@ -255,12 +475,19 @@ export default function Storefront({
 
       const prevTab = activeTabRef.current;
       if (tab === prevTab) {
-        if (typeof window !== "undefined" && options?.resetScroll !== false) {
-          window.scrollTo({ top: 0, behavior: "smooth" });
+        if (options?.resetScroll !== false) {
+          const scroller = scrollContainerRef.current;
+          if (scroller) {
+            scroller.scrollTo({ top: scroller.scrollTop, behavior: "instant" });
+            scroller.scrollTo({ top: 0, behavior: "smooth" });
+          } else if (typeof window !== "undefined") {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }
         }
         return;
       }
 
+      resetContainerScrollInstant(scrollContainerRef.current);
       activeTabRef.current = tab;
       setMountedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
       setActiveTab(tab);
@@ -284,6 +511,15 @@ export default function Storefront({
       }
     },
     []
+  );
+
+  const handleBottomNavActivate = useCallback(
+    (tab: AppTab) => {
+      playWeightTick(muted, 1.1);
+      setSearch("");
+      switchTab(tab);
+    },
+    [muted, switchTab]
   );
 
   useEffect(() => {
@@ -734,6 +970,87 @@ export default function Storefront({
       fetchMyTickets,
     ]
   );
+
+  const refreshAppData = useCallback(async () => {
+    if (refreshInFlightRef.current) return;
+    refreshInFlightRef.current = true;
+
+    try {
+      startTransition(() => {
+        router.refresh();
+      });
+
+      const activeUser = userRef.current;
+      const catalogPromise = Promise.all([
+        supabase
+          .from("products")
+          .select("*")
+          .eq("is_in_stock", true)
+          .order("created_at", { ascending: true }),
+        supabase.from("store_settings").select("*").eq("id", 1).single(),
+      ]);
+
+      const userTasks: Promise<unknown>[] = [];
+      if (activeUser) {
+        userTasks.push(
+          fetchMyOrders(),
+          fetchMyTickets(),
+          fetchReferralSummary(),
+          Promise.resolve(
+            supabase
+              .from("profiles")
+              .select("full_name, phone, flat_address, landmark")
+              .eq("id", activeUser.id)
+              .single()
+          ).then(({ data: profile }) => {
+            if (profile) {
+              if (profile.full_name) setCustomerName(profile.full_name);
+              if (profile.phone) setCustomerPhone(profile.phone);
+              if (profile.flat_address) setFlatAddress(profile.flat_address);
+              if (profile.landmark) setLandmark(profile.landmark);
+            }
+          })
+        );
+      }
+
+      const [[prodRes, settingsRes]] = await Promise.all([
+        catalogPromise,
+        Promise.allSettled(userTasks),
+      ]);
+
+      const nextProducts =
+        !prodRes.error && Array.isArray(prodRes.data)
+          ? (prodRes.data as Product[])
+          : null;
+      const nextSettings =
+        !settingsRes.error && settingsRes.data
+          ? (settingsRes.data as StoreSettings)
+          : null;
+
+      if (nextProducts || nextSettings) {
+        setFreshCatalog((prev) => ({
+          products: nextProducts ?? prev?.products ?? initialProducts,
+          settings: nextSettings ?? prev?.settings ?? initialSettings,
+        }));
+      }
+
+      if (activeUser && typeof window !== "undefined") {
+        window.dispatchEvent(new Event("prepit-order-reviewed"));
+      }
+    } catch {
+      // Retain existing state if network is temporarily unavailable
+    } finally {
+      refreshInFlightRef.current = false;
+    }
+  }, [
+    router,
+    supabase,
+    fetchMyOrders,
+    fetchMyTickets,
+    fetchReferralSummary,
+    initialProducts,
+    initialSettings,
+  ]);
 
   useEffect(() => {
     let active = true;
@@ -1704,8 +2021,14 @@ export default function Storefront({
   const showCartProgressCard = !isExtendedDelivery || freeGiftEnabled;
 
   return (
-    <div className="min-h-screen prepit-ambient-canvas text-[#141C18] pb-36 overflow-x-clip">
+    <div className="h-[100dvh] flex flex-col prepit-ambient-canvas text-[#141C18] overflow-hidden">
       <BrandSplash shopName={settings.shop_name || "Prepit"} />
+
+      {/* Isolated scrollable content viewport so fixed navigation responds on a single tap during active scrolling */}
+      <div
+        ref={scrollContainerRef}
+        className="prepit-scroll-container flex-1 min-h-0 overflow-y-auto overflow-x-clip overscroll-y-contain pb-36"
+      >
 
       {/* Sticky Frosted Glass Atelier Header */}
       <header className="sticky top-0 z-30 bg-[#FBF9F5]/80 backdrop-blur-xl text-[#141C18] border-b border-white/85 shadow-[0_8px_28px_-14px_rgba(7,42,32,0.14)] transition-colors duration-300">
@@ -1965,6 +2288,7 @@ export default function Storefront({
 
                 {/* Single Proof-Led Hero Stage & Asymmetric Prep Section */}
                 <StorefrontHero
+                  isActive={!search.trim() && activeTab === "home"}
                   settings={settings}
                   productsCount={products.length}
                   kitProducts={kitProducts}
@@ -2176,6 +2500,7 @@ export default function Storefront({
           />
         </div>
       )}
+      </div>
 
       {/* Active Orders Live Dock & Post-Delivery Review Sheet */}
       <ActiveOrdersDock
@@ -2249,71 +2574,15 @@ export default function Storefront({
       </AnimatePresence>
 
       {/* Floating Frosted Glass Bottom Navigation Dock */}
-      <nav
-        aria-label="Primary App Navigation"
-        className="fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-[440px] z-40 prepit-glass-dock rounded-full p-1.5"
-      >
-        <div className="grid grid-cols-4 gap-1">
-          {[
-            { id: "home" as AppTab, label: "Home", icon: IconHomeKitchen },
-            { id: "categories" as AppTab, label: "Categories", icon: IconBentoCategories },
-            {
-              id: "orders" as AppTab,
-              label: "Orders",
-              icon: IconMandiBasket,
-              hasDot: hasActiveOngoingOrder,
-            },
-            {
-              id: "account" as AppTab,
-              label: "Account",
-              icon: IconProfileUser,
-              hasDot: openTicketsCount > 0 || hasReferralCredit,
-            },
-          ].map((nav) => {
-            const Icon = nav.icon;
-            const isActive = activeTab === nav.id && !search.trim();
-            return (
-              <motion.button
-                key={nav.id}
-                type="button"
-                whileTap={{ scale: 0.92 }}
-                onClick={() => {
-                  playWeightTick(muted, 1.1);
-                  setSearch("");
-                  switchTab(nav.id);
-                }}
-                className="relative flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 py-2 px-2 rounded-full"
-              >
-                {isActive && (
-                  <motion.span
-                    layoutId="bottom-nav-pill"
-                    transition={IOS_SPRING}
-                    className="absolute inset-0 rounded-full bg-[#0D4F3C] shadow-md shadow-[#0D4F3C]/25"
-                  />
-                )}
-
-                <div className="relative z-10">
-                  <Icon
-                    className={`w-4 h-4 sm:w-[17px] sm:h-[17px] transition-colors ${isActive ? "text-[#D9F99D]" : "text-[#5C6B63]"
-                      }`}
-                  />
-                  {nav.hasDot && (
-                    <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-[#D9F99D] ring-2 ring-[#0D4F3C]" />
-                  )}
-                </div>
-                <span
-                  className={`relative z-10 text-[10px] sm:text-xs tracking-tight transition-colors ${isActive
-                      ? "font-extrabold text-[#D9F99D]"
-                      : "font-bold text-[#5C6B63]"
-                    }`}
-                >
-                  {nav.label}
-                </span>
-              </motion.button>
-            );
-          })}
-        </div>
-      </nav>
+      <BottomNavDock
+        activeTab={activeTab}
+        isSearching={Boolean(search.trim())}
+        hasActiveOngoingOrder={hasActiveOngoingOrder}
+        openTicketsCount={openTicketsCount}
+        hasReferralCredit={hasReferralCredit}
+        onSelectTab={handleBottomNavActivate}
+        onDoubleTapHome={refreshAppData}
+      />
 
       {/* Slide-Up Frosted Glass Cart & Checkout Sheet */}
       <AnimatePresence>

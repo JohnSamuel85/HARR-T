@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, memo } from "react";
+import { useRef, useLayoutEffect, memo, type CSSProperties } from "react";
 import Link from "next/link";
 import {
   motion,
@@ -72,7 +72,30 @@ const AMBIENT_MOTES = [
   { id: "m7", kind: "cube", left: "92%", size: 11, delay: 1.4, duration: 8.8, drift: -9, rotate: 30 },
 ] as const;
 
+function syncHeroMotesPhase(
+  container: HTMLDivElement | null,
+  mountPerfMs: number | null
+) {
+  if (!container || mountPerfMs === null || typeof performance === "undefined") {
+    return;
+  }
+  const elapsedSec = Math.max(0, (performance.now() - mountPerfMs) / 1000);
+  const children = container.children;
+  for (let i = 0; i < AMBIENT_MOTES.length; i += 1) {
+    const el = children[i] as HTMLElement | undefined;
+    const mote = AMBIENT_MOTES[i];
+    if (!el) continue;
+    if (elapsedSec < mote.delay) {
+      el.style.animationDelay = `${(mote.delay - elapsedSec).toFixed(3)}s`;
+    } else {
+      const cyclePos = (elapsedSec - mote.delay) % mote.duration;
+      el.style.animationDelay = `${(-cyclePos).toFixed(3)}s`;
+    }
+  }
+}
+
 function StorefrontHero({
+  isActive = true,
   settings,
   productsCount,
   kitProducts,
@@ -83,6 +106,7 @@ function StorefrontHero({
   onAddKit,
   onSelectTile,
 }: {
+  isActive?: boolean;
   settings: StoreSettings;
   productsCount: number;
   kitProducts: Product[];
@@ -94,6 +118,9 @@ function StorefrontHero({
   onSelectTile: (categoryMatch: string) => void;
 }) {
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const motesContainerRef = useRef<HTMLDivElement | null>(null);
+  const mountPerfRef = useRef<number | null>(null);
+  const wasActiveRef = useRef(true);
 
   const mouseX = useMotionValue(0);
   const mouseY = useMotionValue(0);
@@ -104,6 +131,21 @@ function StorefrontHero({
   const rotateY = useTransform(smoothX, [-0.5, 0.5], [-5.5, 5.5]);
   const orbShiftX = useTransform(smoothX, [-0.5, 0.5], [-10, 10]);
   const orbShiftY = useTransform(smoothY, [-0.5, 0.5], [-8, 8]);
+
+  useLayoutEffect(() => {
+    if (mountPerfRef.current === null && typeof performance !== "undefined") {
+      mountPerfRef.current = performance.now();
+    }
+    if (!isActive) {
+      wasActiveRef.current = false;
+      mouseX.set(0);
+      mouseY.set(0);
+      return;
+    }
+    if (wasActiveRef.current) return;
+    wasActiveRef.current = true;
+    syncHeroMotesPhase(motesContainerRef.current, mountPerfRef.current);
+  }, [isActive, mouseX, mouseY]);
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!stageRef.current) return;
@@ -163,29 +205,29 @@ function StorefrontHero({
               style={{ rotateX, rotateY, transformStyle: "preserve-3d" }}
               className="relative text-white px-1 py-2 sm:p-8 lg:p-10"
             >
-              {/* Falling Freshness Botanical Motes */}
+              {/* Falling Freshness Botanical Motes (pure GPU compositor animation with continuous phase sync) */}
               <div
+                ref={motesContainerRef}
                 aria-hidden="true"
+                style={{ contain: "layout style paint" }}
                 className="pointer-events-none absolute inset-0 overflow-hidden z-0"
               >
                 {AMBIENT_MOTES.map((mote) => (
-                  <motion.div
+                  <div
                     key={mote.id}
-                    style={{ left: mote.left }}
-                    initial={{ y: -28, opacity: 0, rotate: 0 }}
-                    animate={{
-                      y: ["-5%", "115%"],
-                      x: [0, mote.drift, -mote.drift * 0.5, 0],
-                      rotate: [0, mote.rotate, -mote.rotate * 0.6, mote.rotate],
-                      opacity: [0, 0.32, 0.24, 0],
-                    }}
-                    transition={{
-                      duration: mote.duration,
-                      delay: mote.delay,
-                      repeat: Infinity,
-                      ease: "linear",
-                    }}
-                    className="absolute top-0 h-full flex items-start"
+                    style={
+                      {
+                        left: mote.left,
+                        "--mote-dur": `${mote.duration}s`,
+                        "--mote-delay": `${mote.delay}s`,
+                        "--mote-x1": `${mote.drift}px`,
+                        "--mote-x2": `${-mote.drift * 0.5}px`,
+                        "--mote-r1": `${mote.rotate}deg`,
+                        "--mote-r2": `${-mote.rotate * 0.6}deg`,
+                        "--mote-r3": `${mote.rotate}deg`,
+                      } as CSSProperties
+                    }
+                    className="prepit-hero-mote absolute top-0 h-full flex items-start pointer-events-none"
                   >
                     {mote.kind === "leaf" && (
                       <svg width={mote.size} height={mote.size} viewBox="0 0 20 20" fill="none">
@@ -219,7 +261,7 @@ function StorefrontHero({
                         />
                       </svg>
                     )}
-                  </motion.div>
+                  </div>
                 ))}
               </div>
 
@@ -446,32 +488,35 @@ function StorefrontHero({
                     const posClass = positions[index] || positions[1];
 
                     return (
-                      <motion.div
+                      <div
                         key={item.id}
-                        animate={{
-                          y: index === 1 ? [-2, 4, -2] : [2, -3, 2],
-                        }}
-                        transition={{
-                          duration: 3.2 + index * 0.4,
-                          repeat: Infinity,
-                          ease: "easeInOut",
-                        }}
-                        className={`absolute w-20 h-20 rounded-2xl bg-white border border-white shadow-[0_14px_28px_-8px_rgba(7,42,32,0.24)] flex items-center justify-center overflow-hidden p-1.5 ${posClass}`}
+                        className={`absolute w-20 h-20 ${posClass}`}
                       >
-                        {item.image_url ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={item.image_url}
-                            alt={item.name_en}
-                            className="w-full h-full object-cover rounded-xl"
-                          />
-                        ) : (
-                          <VeggieIllustration
-                            name={item.name_en}
-                            className="w-14 h-14"
-                          />
-                        )}
-                      </motion.div>
+                        <div
+                          style={
+                            {
+                              "--bob-from": index === 1 ? "-2px" : "2px",
+                              "--bob-to": index === 1 ? "4px" : "-3px",
+                              "--bob-dur": `${3.2 + index * 0.4}s`,
+                            } as CSSProperties
+                          }
+                          className="prepit-orb-bob w-full h-full rounded-2xl bg-white border border-white shadow-[0_14px_28px_-8px_rgba(7,42,32,0.24)] flex items-center justify-center overflow-hidden p-1.5"
+                        >
+                          {item.image_url ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={item.image_url}
+                              alt={item.name_en}
+                              className="w-full h-full object-cover rounded-xl"
+                            />
+                          ) : (
+                            <VeggieIllustration
+                              name={item.name_en}
+                              className="w-14 h-14"
+                            />
+                          )}
+                        </div>
+                      </div>
                     );
                   })}
                 </motion.div>
