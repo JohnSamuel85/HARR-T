@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
@@ -69,6 +69,19 @@ import {
 
 type AppTab = "home" | "categories" | "orders" | "account";
 
+const VALID_TABS: readonly AppTab[] = ["home", "categories", "orders", "account"];
+
+function parseTabParam(raw: string | null): AppTab {
+  return raw && VALID_TABS.includes(raw as AppTab) ? (raw as AppTab) : "home";
+}
+
+function calculateItemUnitPrice(product: Product, grams: number, cut: string): number {
+  const mult = grams / 250;
+  const base = Number(product.base_price_250g) * mult;
+  const cutCost = cut !== "Whole" ? Number(product.cutting_charge) * mult : 0;
+  return Math.round(base + cutCost);
+}
+
 type ExtendedStoreSettings = StoreSettings & {
   self_delivery_radius_km?: number;
   max_extended_radius_km?: number;
@@ -135,6 +148,14 @@ export default function Storefront({
   const extSettings = settings as ExtendedStoreSettings;
 
   const [activeTab, setActiveTab] = useState<AppTab>("home");
+  const [mountedTabs, setMountedTabs] = useState<Record<AppTab, boolean>>({
+    home: true,
+    categories: false,
+    orders: false,
+    account: false,
+  });
+  const activeTabRef = useRef<AppTab>("home");
+  const prevCommittedTabRef = useRef<AppTab>("home");
   const [supportOpenSignal, setSupportOpenSignal] = useState(0);
 
   const [user, setUser] = useState<User | null>(null);
@@ -212,20 +233,88 @@ export default function Storefront({
     userRef.current = user;
   }, [user]);
 
+  useLayoutEffect(() => {
+    if (typeof window === "undefined") return;
+    if (prevCommittedTabRef.current === activeTab) return;
+    prevCommittedTabRef.current = activeTab;
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [activeTab]);
+
+  const switchTab = useCallback(
+    (
+      tab: AppTab,
+      options?: {
+        resetScroll?: boolean;
+        skipHistory?: boolean;
+        keepSupportSignal?: boolean;
+      }
+    ) => {
+      if (!options?.keepSupportSignal) {
+        setSupportOpenSignal(0);
+      }
+
+      const prevTab = activeTabRef.current;
+      if (tab === prevTab) {
+        if (typeof window !== "undefined" && options?.resetScroll !== false) {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+        return;
+      }
+
+      activeTabRef.current = tab;
+      setMountedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
+      setActiveTab(tab);
+
+      if (typeof window !== "undefined" && !options?.skipHistory) {
+        const params = new URLSearchParams(window.location.search);
+        if (tab === "home") {
+          params.delete("tab");
+        } else {
+          params.set("tab", tab);
+        }
+        const qs = params.toString();
+        const nextUrl = qs
+          ? `${window.location.pathname}?${qs}`
+          : window.location.pathname;
+        const prevState =
+          window.history.state && typeof window.history.state === "object"
+            ? window.history.state
+            : {};
+        window.history.pushState({ ...prevState, prepitTab: tab }, "", nextUrl);
+      }
+    },
+    []
+  );
+
   useEffect(() => {
     if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const refParam = params.get("ref");
+    const initialTab = parseTabParam(params.get("tab"));
+
     queueMicrotask(() => {
       try {
         const savedMute = localStorage.getItem("prepit_sound_muted_v1");
         if (savedMute === "true") setMuted(true);
       } catch { }
+      if (refParam) {
+        setReferralInput(refParam.trim().toUpperCase());
+      }
+      if (initialTab !== "home") {
+        switchTab(initialTab, { skipHistory: true, resetScroll: true });
+      }
     });
-    const params = new URLSearchParams(window.location.search);
-    const refParam = params.get("ref");
-    if (refParam) {
-      setReferralInput(refParam.trim().toUpperCase());
-    }
-  }, []);
+
+    const handlePopState = () => {
+      const nextParams = new URLSearchParams(window.location.search);
+      const nextTab = parseTabParam(nextParams.get("tab"));
+      setSearch("");
+      switchTab(nextTab, { skipHistory: true });
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [switchTab]);
 
   const toggleMuted = useCallback(() => {
     setMuted((prev) => {
@@ -253,14 +342,6 @@ export default function Storefront({
   const handleResetSupportSignal = useCallback(() => {
     setSupportOpenSignal(0);
   }, []);
-
-  const switchTab = (tab: AppTab) => {
-    setSupportOpenSignal(0);
-    setActiveTab(tab);
-    if (typeof window !== "undefined") {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-  };
 
   const persistLocalLocation = useCallback(
     (lat: number, lng: number, label: string, isCustom: boolean) => {
@@ -794,29 +875,31 @@ export default function Storefront({
     [supabase]
   );
 
-  const handleOpenSupportForOrder = (orderId: string) => {
-    if (!user) {
-      router.push("/login");
-      return;
-    }
-    setActiveTicket(null);
-    setNewTicketOrderId(orderId);
-    setActiveTab("account");
-    setSupportOpenSignal((n) => n + 1);
-  };
+  const handleOpenSupportForOrder = useCallback(
+    (orderId: string) => {
+      if (!user) {
+        router.push("/login");
+        return;
+      }
+      setSearch("");
+      setActiveTicket(null);
+      setNewTicketOrderId(orderId);
+      setSupportOpenSignal((n) => n + 1);
+      switchTab("account", { resetScroll: false, keepSupportSignal: true });
+    },
+    [user, router, switchTab]
+  );
 
-  const handleOpenSupportFromHeader = () => {
+  const handleOpenSupportFromHeader = useCallback(() => {
     if (!user) {
       router.push("/login");
       return;
     }
+    setSearch("");
     setActiveTicket(null);
-    setActiveTab("account");
     setSupportOpenSignal((n) => n + 1);
-    if (typeof window !== "undefined") {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-  };
+    switchTab("account", { resetScroll: false, keepSupportSignal: true });
+  }, [user, router, switchTab]);
 
   const handleSelectTicket = (ticket: SupportTicket) => {
     setActiveTicket(ticket);
@@ -1030,14 +1113,14 @@ export default function Storefront({
     window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`, "_blank");
   };
 
-  const handleSignOut = async () => {
+  const handleSignOut = useCallback(async () => {
     clearUserSpecificState();
     await supabase.auth.signOut();
     userRef.current = null;
     setUser(null);
-    setActiveTab("home");
+    switchTab("home", { resetScroll: true });
     router.refresh();
-  };
+  }, [clearUserSpecificState, supabase.auth, switchTab, router]);
 
   const categories = useMemo(() => {
     const cats = Array.from(new Set(products.map((p) => p.category)));
@@ -1072,55 +1155,63 @@ export default function Storefront({
     }, 0);
   }, [kitProducts]);
 
-  const getProductWeight = (productId: string) => selectedWeights[productId] || 250;
-  const getProductCut = (product: Product) => {
-    if (selectedCuts[product.id]) return selectedCuts[product.id];
-    return product.cut_styles.find((c) => c !== "Whole") || product.cut_styles[0] || "Whole";
-  };
+  const getProductWeight = useCallback(
+    (productId: string) => selectedWeights[productId] || 250,
+    [selectedWeights]
+  );
+  const getProductCut = useCallback(
+    (product: Product) => {
+      if (selectedCuts[product.id]) return selectedCuts[product.id];
+      return product.cut_styles.find((c) => c !== "Whole") || product.cut_styles[0] || "Whole";
+    },
+    [selectedCuts]
+  );
 
-  const calculateUnitPrice = (product: Product, grams: number, cut: string) => {
-    const mult = grams / 250;
-    const base = Number(product.base_price_250g) * mult;
-    const cutCost = cut !== "Whole" ? Number(product.cutting_charge) * mult : 0;
-    return Math.round(base + cutCost);
-  };
+  const calculateUnitPrice = useCallback(
+    (product: Product, grams: number, cut: string) =>
+      calculateItemUnitPrice(product, grams, cut),
+    []
+  );
 
-  const addToCart = (product: Product, customGrams?: number, customCut?: string) => {
-    const grams = customGrams || getProductWeight(product.id);
-    const cut = customCut || getProductCut(product);
-    const unitPrice = calculateUnitPrice(product, grams, cut);
-    const key = `${product.id}_${grams}_${cut}`;
+  const addToCart = useCallback(
+    (product: Product, customGrams?: number, customCut?: string) => {
+      const grams = customGrams || getProductWeight(product.id);
+      const cut = customCut || getProductCut(product);
+      const unitPrice = calculateItemUnitPrice(product, grams, cut);
+      const key = `${product.id}_${grams}_${cut}`;
 
-    try {
-      playAddChime(muted);
-      if (typeof navigator !== "undefined" && navigator.vibrate) {
-        navigator.vibrate(15);
-      }
-    } catch { }
+      try {
+        playAddChime(muted);
+        if (typeof navigator !== "undefined" && navigator.vibrate) {
+          navigator.vibrate(15);
+        }
+      } catch { }
 
-    setCart((prev) => {
-      const existing = prev.find((item) => item.key === key);
-      if (existing) {
-        return prev.map((item) =>
-          item.key === key ? { ...item, quantity: item.quantity + 1 } : item
-        );
-      }
-      return [
-        ...prev,
-        { key, product, weight_grams: grams, cut_style: cut, quantity: 1, unit_price: unitPrice },
-      ];
-    });
-  };
+      setCart((prev) => {
+        const existing = prev.find((item) => item.key === key);
+        if (existing) {
+          return prev.map((item) =>
+            item.key === key ? { ...item, quantity: item.quantity + 1 } : item
+          );
+        }
+        return [
+          ...prev,
+          { key, product, weight_grams: grams, cut_style: cut, quantity: 1, unit_price: unitPrice },
+        ];
+      });
+    },
+    [getProductWeight, getProductCut, muted]
+  );
 
-  const updateQty = (key: string, delta: number) => {
+  const updateQty = useCallback((key: string, delta: number) => {
     setCart((prev) =>
       prev
         .map((item) => (item.key === key ? { ...item, quantity: item.quantity + delta } : item))
         .filter((item) => item.quantity > 0)
     );
-  };
+  }, []);
 
-  const addKitToCart = () => {
+  const addKitToCart = useCallback(() => {
     try {
       playAddChime(muted);
     } catch { }
@@ -1129,7 +1220,7 @@ export default function Storefront({
       const next = [...prev];
       kitProducts.forEach((p) => {
         const cut = p.cut_styles.find((c) => c !== "Whole") || "Whole";
-        const unitPrice = calculateUnitPrice(p, 250, cut);
+        const unitPrice = calculateItemUnitPrice(p, 250, cut);
         const key = `${p.id}_250_${cut}`;
         const idx = next.findIndex((item) => item.key === key);
         if (idx >= 0) {
@@ -1148,70 +1239,114 @@ export default function Storefront({
       return next;
     });
     setIsCartOpen(true);
-  };
+  }, [kitProducts, muted]);
 
-  const handleReorderOrder = (order: Order) => {
-    const orderItems = order.order_items || [];
-    if (orderItems.length === 0) return;
+  const handleReorderOrder = useCallback(
+    (order: Order) => {
+      const orderItems = order.order_items || [];
+      if (orderItems.length === 0) return;
 
-    let addedCount = 0;
-    setCart((prev) => {
-      const next = [...prev];
-      for (const item of orderItems) {
-        const matchedProduct =
-          products.find((p) => p.id === item.product_id) ||
-          products.find(
-            (p) => p.name_en.toLowerCase() === item.product_name.toLowerCase()
+      let addedCount = 0;
+      setCart((prev) => {
+        const next = [...prev];
+        for (const item of orderItems) {
+          const matchedProduct =
+            products.find((p) => p.id === item.product_id) ||
+            products.find(
+              (p) => p.name_en.toLowerCase() === item.product_name.toLowerCase()
+            );
+
+          if (!matchedProduct || matchedProduct.is_in_stock === false) continue;
+
+          const unitPrice = calculateItemUnitPrice(
+            matchedProduct,
+            item.weight_grams,
+            item.cut_style
           );
+          const key = `${matchedProduct.id}_${item.weight_grams}_${item.cut_style}`;
+          const existingIdx = next.findIndex((c) => c.key === key);
 
-        if (!matchedProduct || matchedProduct.is_in_stock === false) continue;
-
-        const unitPrice = calculateUnitPrice(
-          matchedProduct,
-          item.weight_grams,
-          item.cut_style
-        );
-        const key = `${matchedProduct.id}_${item.weight_grams}_${item.cut_style}`;
-        const existingIdx = next.findIndex((c) => c.key === key);
-
-        if (existingIdx >= 0) {
-          next[existingIdx] = {
-            ...next[existingIdx],
-            quantity: next[existingIdx].quantity + item.quantity,
-          };
-        } else {
-          next.push({
-            key,
-            product: matchedProduct,
-            weight_grams: item.weight_grams,
-            cut_style: item.cut_style,
-            quantity: item.quantity,
-            unit_price: unitPrice,
-          });
+          if (existingIdx >= 0) {
+            next[existingIdx] = {
+              ...next[existingIdx],
+              quantity: next[existingIdx].quantity + item.quantity,
+            };
+          } else {
+            next.push({
+              key,
+              product: matchedProduct,
+              weight_grams: item.weight_grams,
+              cut_style: item.cut_style,
+              quantity: item.quantity,
+              unit_price: unitPrice,
+            });
+          }
+          addedCount += 1;
         }
-        addedCount += 1;
+        return next;
+      });
+
+      if (addedCount > 0) {
+        try {
+          playAddChime(muted);
+        } catch { }
+        setIsCartOpen(true);
+      } else {
+        alert("Items from this past order are currently out of stock today.");
       }
-      return next;
-    });
+    },
+    [products, muted]
+  );
 
-    if (addedCount > 0) {
+  const handleSelectShowcaseTile = useCallback(
+    (categoryMatch: string) => {
       try {
-        playAddChime(muted);
+        playChopSound(muted);
       } catch { }
-      setIsCartOpen(true);
-    } else {
-      alert("Items from this past order are currently out of stock today.");
-    }
-  };
+      const exists = categories.includes(categoryMatch);
+      setActiveCategory(exists ? categoryMatch : "All");
+      switchTab("categories", { resetScroll: true });
+    },
+    [categories, muted, switchTab]
+  );
 
-  const handleSelectShowcaseTile = (categoryMatch: string) => {
-    try {
-      playChopSound(muted);
-    } catch { }
-    const exists = categories.includes(categoryMatch);
-    setActiveCategory(exists ? categoryMatch : "All");
-    switchTab("categories");
-  };
+  const handleSelectDish = useCallback(
+    (dish: DishKitOption) => {
+      try {
+        playChopSound(muted);
+      } catch { }
+      setSelectedDish(dish);
+    },
+    [muted]
+  );
+
+  const handleSelectWeight = useCallback((productId: string, grams: number) => {
+    setSelectedWeights((prev) => ({ ...prev, [productId]: grams }));
+  }, []);
+
+  const handleSelectCut = useCallback(
+    (product: Product, cut: string) => {
+      try {
+        playChopSound(muted);
+      } catch { }
+      setSelectedCuts((prev) => ({ ...prev, [product.id]: cut }));
+    },
+    [muted]
+  );
+
+  const handleAddSingleProduct = useCallback(
+    (product: Product) => addToCart(product),
+    [addToCart]
+  );
+
+  const handleNavigateHome = useCallback(() => switchTab("home"), [switchTab]);
+  const handleNavigateOrders = useCallback(() => switchTab("orders"), [switchTab]);
+  const handleRefreshOrders = useCallback(() => {
+    setLoadingOrders(true);
+    fetchMyOrders();
+  }, [fetchMyOrders]);
+  const handleOpenLocationModal = useCallback(() => setIsLocationModalOpen(true), []);
+  const handleClearActiveTicket = useCallback(() => setActiveTicket(null), []);
 
   const subtotal = cart.reduce((sum, item) => sum + item.unit_price * item.quantity, 0);
   const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
@@ -1359,7 +1494,7 @@ export default function Storefront({
       });
       fetchMyOrders();
       fetchReferralSummary();
-      switchTab("orders");
+      switchTab("orders", { resetScroll: true });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Could not place order. Please try again.";
       alert(msg);
@@ -1655,12 +1790,12 @@ export default function Storefront({
                 onClick={toggleMuted}
                 aria-label={muted ? "Unmute UI sounds" : "Mute UI sounds"}
                 title={muted ? "Sound muted (tap to enable)" : "Sound active (tap to mute)"}
-                className="prepit-glass-pill w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-[#0D4F3C] hover:bg-white transition-colors"
+                className="prepit-glass-pill w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[#0D4F3C] hover:bg-white transition-colors"
               >
                 {muted ? (
-                  <IconSoundMuted className="w-4 h-4 text-[#5C6B63]" />
+                  <IconSoundMuted className="w-[18px] h-[18px] sm:w-5 sm:h-5 text-[#5C6B63]" />
                 ) : (
-                  <IconSoundWave className="w-4 h-4" />
+                  <IconSoundWave className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
                 )}
               </motion.button>
 
@@ -1670,11 +1805,11 @@ export default function Storefront({
                 onClick={handleOpenSupportFromHeader}
                 aria-label="Customer Support"
                 title="Help & Support"
-                className="prepit-glass-pill relative w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-[#0D4F3C] hover:bg-white transition-colors"
+                className="prepit-glass-pill relative w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[#0D4F3C] hover:bg-white transition-colors"
               >
-                <IconSupportHeadset className="w-4 h-4" />
+                <IconSupportHeadset className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
                 {openTicketsCount > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#DC2626] ring-2 ring-white" />
+                  <span className="absolute top-0 right-0 w-2.5 h-2.5 rounded-full bg-[#DC2626] ring-2 ring-white" />
                 )}
               </motion.button>
 
@@ -1686,16 +1821,16 @@ export default function Storefront({
                     onClick={() => switchTab("account")}
                     aria-label="Open Profile"
                     title="Profile"
-                    className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-[#0D4F3C] text-[#D9F99D] shadow-sm hover:bg-[#072A20] transition-colors"
+                    className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center bg-[#0D4F3C] text-[#D9F99D] shadow-sm hover:bg-[#072A20] transition-colors"
                   >
-                    <IconProfileUser className="w-4 h-4 sm:w-5 sm:h-5" />
+                    <IconProfileUser className="w-[18px] h-[18px] sm:w-[22px] sm:h-[22px]" />
                   </motion.button>
                 ) : (
                   <Link
                     href="/login"
-                    className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-extrabold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-full bg-[#0D4F3C] text-[#D9F99D] shadow-sm hover:bg-[#072A20] transition-colors"
+                    className="inline-flex items-center gap-1 text-xs font-extrabold h-9 sm:h-10 px-3 sm:px-4 rounded-full bg-[#0D4F3C] text-[#D9F99D] shadow-sm hover:bg-[#072A20] transition-colors"
                   >
-                    <IconSignIn className="w-3.5 h-3.5" />
+                    <IconSignIn className="w-4 h-4" />
                     <span>Login</span>
                   </Link>
                 ))}
@@ -1726,53 +1861,41 @@ export default function Storefront({
         </div>
       </header>
 
-      {/* Instant Search Overlay Results Across Any Tab */}
-      <AnimatePresence mode="wait">
-        {search.trim() ? (
-          <motion.main
-            key="search-view"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={IOS_PAGE_TRANSITION}
-            className="max-w-7xl mx-auto px-4 sm:px-6 pt-5"
-          >
-            <div className="flex items-center justify-between mb-3">
-              <p className="text-xs font-extrabold text-[#5C6B63]">
-                Showing {searchResults.length} results for &ldquo;{search.trim()}&rdquo;
-              </p>
-              <button
-                type="button"
-                onClick={() => setSearch("")}
-                className="text-xs font-extrabold text-[#0D4F3C] underline"
-              >
-                Clear Search
-              </button>
-            </div>
+      {/* Instant Search Overlay Results Across Any Tab (non-blocking, preserves active tab state) */}
+      {search.trim().length > 0 && (
+        <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-5 prepit-tab-panel-active">
+          <div className="flex items-center justify-between mb-3">
+            <p className="text-xs font-extrabold text-[#5C6B63]">
+              Showing {searchResults.length} results for &ldquo;{search.trim()}&rdquo;
+            </p>
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              className="text-xs font-extrabold text-[#0D4F3C] underline"
+            >
+              Clear Search
+            </button>
+          </div>
 
-            {searchResults.length === 0 ? (
-              <div className="text-center py-14 prepit-glass-card rounded-3xl">
-                <p className="text-sm font-bold text-[#2D3B34]">
-                  No vegetables matched &ldquo;{search}&rdquo;
-                </p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-5">
-                {searchResults.map((product) => renderProductCard(product))}
-              </div>
-            )}
-          </motion.main>
-        ) : (
-          <motion.div
-            key={activeTab}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={IOS_PAGE_TRANSITION}
-          >
-            {/* TAB 1: HOME */}
-            {activeTab === "home" && (
-              <div>
+          {searchResults.length === 0 ? (
+            <div className="text-center py-14 prepit-glass-card rounded-3xl">
+              <p className="text-sm font-bold text-[#2D3B34]">
+                No vegetables matched &ldquo;{search}&rdquo;
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-5">
+              {searchResults.map((product) => renderProductCard(product))}
+            </div>
+          )}
+        </main>
+      )}
+
+      {/* TAB 1: HOME (stays mounted for 0ms switching & preserved scroll) */}
+      <div
+        className={!search.trim() && activeTab === "home" ? "prepit-tab-panel-active" : "hidden"}
+        aria-hidden={Boolean(search.trim()) || activeTab !== "home"}
+      >
                 <div className="max-w-7xl mx-auto px-4 sm:px-6">
                   <AnimatePresence>
                     {user && showLocationPrompt && gpsStatus !== "ok" && (
@@ -1847,12 +1970,7 @@ export default function Storefront({
                   kitProducts={kitProducts}
                   dishKits={DISH_KITS}
                   selectedDish={selectedDish}
-                  onSelectDish={(dish) => {
-                    try {
-                      playChopSound(muted);
-                    } catch { }
-                    setSelectedDish(dish);
-                  }}
+                  onSelectDish={handleSelectDish}
                   kitTotalPrice={kitTotalPrice}
                   onAddKit={addKitToCart}
                   onSelectTile={handleSelectShowcaseTile}
@@ -1945,115 +2063,119 @@ export default function Storefront({
                     </p>
                   </footer>
                 </div>
-              </div>
-            )}
+      </div>
 
-            {/* TAB 2: CATEGORIES */}
-            {activeTab === "categories" && (
-              <CategoryBrowser
-                products={products}
-                categories={categories}
-                activeCategory={activeCategory}
-                onSelectCategory={setActiveCategory}
-                selectedWeights={selectedWeights}
-                onSelectWeight={(productId, grams) =>
-                  setSelectedWeights((prev) => ({ ...prev, [productId]: grams }))
-                }
-                selectedCuts={selectedCuts}
-                onSelectCut={(product, cut) => {
-                  try {
-                    playChopSound(muted);
-                  } catch { }
-                  setSelectedCuts((prev) => ({ ...prev, [product.id]: cut }));
-                }}
-                cart={cart}
-                onAddToCart={(product) => addToCart(product)}
-                onUpdateQty={updateQty}
-                onOpenProduct={openProductShowcase}
-                muted={muted}
-              />
-            )}
+      {/* TAB 2: CATEGORIES (lazy-mounted on first visit, stays mounted thereafter) */}
+      {mountedTabs.categories && (
+        <div
+          className={!search.trim() && activeTab === "categories" ? "prepit-tab-panel-active" : "hidden"}
+          aria-hidden={Boolean(search.trim()) || activeTab !== "categories"}
+        >
+          <CategoryBrowser
+            products={products}
+            categories={categories}
+            activeCategory={activeCategory}
+            onSelectCategory={setActiveCategory}
+            selectedWeights={selectedWeights}
+            onSelectWeight={handleSelectWeight}
+            selectedCuts={selectedCuts}
+            onSelectCut={handleSelectCut}
+            cart={cart}
+            onAddToCart={handleAddSingleProduct}
+            onUpdateQty={updateQty}
+            onOpenProduct={openProductShowcase}
+            muted={muted}
+          />
+        </div>
+      )}
 
-            {/* TAB 3: LIVE ORDERS & ORDER HISTORY */}
-            {activeTab === "orders" && (
-              <OrdersHistory
-                user={user}
-                orders={userOrders}
-                products={products}
-                loadingOrders={loadingOrders}
-                onRefreshOrders={() => {
-                  setLoadingOrders(true);
-                  fetchMyOrders();
-                }}
-                onNavigateHome={() => switchTab("home")}
-                onReorderOrder={handleReorderOrder}
-                onOpenSupportForOrder={handleOpenSupportForOrder}
-              />
-            )}
+      {/* TAB 3: LIVE ORDERS & ORDER HISTORY (lazy-mounted on first visit, stays mounted thereafter) */}
+      {mountedTabs.orders && (
+        <div
+          className={!search.trim() && activeTab === "orders" ? "prepit-tab-panel-active" : "hidden"}
+          aria-hidden={Boolean(search.trim()) || activeTab !== "orders"}
+        >
+          <OrdersHistory
+            key={user?.id ?? "guest"}
+            isActive={!search.trim() && activeTab === "orders"}
+            user={user}
+            orders={userOrders}
+            products={products}
+            loadingOrders={loadingOrders}
+            onRefreshOrders={handleRefreshOrders}
+            onNavigateHome={handleNavigateHome}
+            onReorderOrder={handleReorderOrder}
+            onOpenSupportForOrder={handleOpenSupportForOrder}
+          />
+        </div>
+      )}
 
-            {/* TAB 4: PROFILE & ACCOUNT */}
-            {activeTab === "account" && (
-              <AccountProfile
-                user={user}
-                settings={settings}
-                customerName={customerName}
-                onChangeCustomerName={setCustomerName}
-                customerPhone={customerPhone}
-                onChangeCustomerPhone={setCustomerPhone}
-                flatAddress={flatAddress}
-                onChangeFlatAddress={setFlatAddress}
-                landmark={landmark}
-                onChangeLandmark={setLandmark}
-                gpsStatus={gpsStatus}
-                gpsMessage={gpsMessage}
-                gpsCoords={gpsCoords}
-                onDetectLocation={() => setIsLocationModalOpen(true)}
-                muted={muted}
-                onToggleMuted={toggleMuted}
-                onSignOut={handleSignOut}
-                onNavigateHome={() => switchTab("home")}
-                onNavigateOrders={() => switchTab("orders")}
-                freeMin={freeMin}
-                referralPercent={referralPercent}
-                referralSummary={referralSummary}
-                copiedCode={copiedCode}
-                onCopyReferralCode={handleCopyReferralCode}
-                onShareReferralWhatsApp={handleShareReferralWhatsApp}
-                referralInput={referralInput}
-                onChangeReferralInput={setReferralInput}
-                onApplyReferralCode={handleApplyReferralCode}
-                applyingReferral={applyingReferral}
-                referralFeedback={referralFeedback}
-                tickets={tickets}
-                loadingTickets={loadingTickets}
-                activeTicket={activeTicket}
-                onSelectTicket={handleSelectTicket}
-                onClearActiveTicket={() => setActiveTicket(null)}
-                onEndChat={handleEndChat}
-                ticketMessages={ticketMessages}
-                loadingMessages={loadingMessages}
-                chatBottomRef={chatBottomRef}
-                chatReplyText={chatReplyText}
-                onChangeChatReplyText={setChatReplyText}
-                onSendCustomerReply={handleSendCustomerReply}
-                sendingReply={sendingReply}
-                issueCategories={ISSUE_CATEGORIES}
-                newIssueType={newIssueType}
-                onChangeNewIssueType={setNewIssueType}
-                userOrders={userOrders}
-                newTicketOrderId={newTicketOrderId}
-                onChangeNewTicketOrderId={setNewTicketOrderId}
-                newTicketMessage={newTicketMessage}
-                onChangeNewTicketMessage={setNewTicketMessage}
-                onCreateComplaint={handleCreateComplaint}
-                creatingTicket={creatingTicket}
-                supportOpenSignal={supportOpenSignal}
-                onResetSupportSignal={handleResetSupportSignal}
-              />
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* TAB 4: PROFILE & ACCOUNT (lazy-mounted on first visit, stays mounted thereafter) */}
+      {mountedTabs.account && (
+        <div
+          className={!search.trim() && activeTab === "account" ? "prepit-tab-panel-active" : "hidden"}
+          aria-hidden={Boolean(search.trim()) || activeTab !== "account"}
+        >
+          <AccountProfile
+            key={user?.id ?? "guest"}
+            user={user}
+            settings={settings}
+            customerName={customerName}
+            onChangeCustomerName={setCustomerName}
+            customerPhone={customerPhone}
+            onChangeCustomerPhone={setCustomerPhone}
+            flatAddress={flatAddress}
+            onChangeFlatAddress={setFlatAddress}
+            landmark={landmark}
+            onChangeLandmark={setLandmark}
+            gpsStatus={gpsStatus}
+            gpsMessage={gpsMessage}
+            gpsCoords={gpsCoords}
+            onDetectLocation={handleOpenLocationModal}
+            muted={muted}
+            onToggleMuted={toggleMuted}
+            onSignOut={handleSignOut}
+            onNavigateHome={handleNavigateHome}
+            onNavigateOrders={handleNavigateOrders}
+            freeMin={freeMin}
+            referralPercent={referralPercent}
+            referralSummary={referralSummary}
+            copiedCode={copiedCode}
+            onCopyReferralCode={handleCopyReferralCode}
+            onShareReferralWhatsApp={handleShareReferralWhatsApp}
+            referralInput={referralInput}
+            onChangeReferralInput={setReferralInput}
+            onApplyReferralCode={handleApplyReferralCode}
+            applyingReferral={applyingReferral}
+            referralFeedback={referralFeedback}
+            tickets={tickets}
+            loadingTickets={loadingTickets}
+            activeTicket={activeTicket}
+            onSelectTicket={handleSelectTicket}
+            onClearActiveTicket={handleClearActiveTicket}
+            onEndChat={handleEndChat}
+            ticketMessages={ticketMessages}
+            loadingMessages={loadingMessages}
+            chatBottomRef={chatBottomRef}
+            chatReplyText={chatReplyText}
+            onChangeChatReplyText={setChatReplyText}
+            onSendCustomerReply={handleSendCustomerReply}
+            sendingReply={sendingReply}
+            issueCategories={ISSUE_CATEGORIES}
+            newIssueType={newIssueType}
+            onChangeNewIssueType={setNewIssueType}
+            userOrders={userOrders}
+            newTicketOrderId={newTicketOrderId}
+            onChangeNewTicketOrderId={setNewTicketOrderId}
+            newTicketMessage={newTicketMessage}
+            onChangeNewTicketMessage={setNewTicketMessage}
+            onCreateComplaint={handleCreateComplaint}
+            creatingTicket={creatingTicket}
+            supportOpenSignal={supportOpenSignal}
+            onResetSupportSignal={handleResetSupportSignal}
+          />
+        </div>
+      )}
 
       {/* Active Orders Live Dock & Post-Delivery Review Sheet */}
       <ActiveOrdersDock

@@ -1,15 +1,39 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useSyncExternalStore } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 
+const SPLASH_SEEN_KEY = "prepit_splash_seen_v1";
+const subscribeNoop = () => () => {};
+const getSplashSeenSnapshot = () => {
+  try {
+    return sessionStorage.getItem(SPLASH_SEEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+const getSplashSeenServerSnapshot = () => false;
+
 export default function BrandSplash({ shopName = "Prepit" }: { shopName?: string }) {
+  const alreadySeen = useSyncExternalStore(
+    subscribeNoop,
+    getSplashSeenSnapshot,
+    getSplashSeenServerSnapshot
+  );
   const [visible, setVisible] = useState(true);
 
   useEffect(() => {
-    const timer = setTimeout(() => setVisible(false), 780);
+    if (alreadySeen) return;
+    const timer = setTimeout(() => {
+      try {
+        sessionStorage.setItem(SPLASH_SEEN_KEY, "1");
+      } catch { }
+      setVisible(false);
+    }, 780);
     return () => clearTimeout(timer);
-  }, []);
+  }, [alreadySeen]);
+
+  if (alreadySeen) return null;
 
   return (
     <AnimatePresence>

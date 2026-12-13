@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useMemo, RefObject } from "react";
+import { useState, useEffect, useMemo, RefObject, useSyncExternalStore, memo } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import type { User } from "@supabase/supabase-js";
@@ -44,7 +45,11 @@ import {
 
 type ActiveSheet = "none" | "support" | "address" | "rewards";
 
-export default function AccountProfile({
+const subscribeNoop = () => () => {};
+const getIsClient = () => true;
+const getIsServer = () => false;
+
+function AccountProfile({
   user,
   settings,
   customerName,
@@ -158,9 +163,22 @@ export default function AccountProfile({
   onResetSupportSignal: () => void;
 }) {
   const supabase = useMemo(() => createClient(), []);
+  const isClient = useSyncExternalStore(subscribeNoop, getIsClient, getIsServer);
   const [activeSheet, setActiveSheet] = useState<ActiveSheet>("none");
   const [savingAddress, setSavingAddress] = useState(false);
   const [addressSavedToast, setAddressSavedToast] = useState(false);
+
+  useEffect(() => {
+    if (activeSheet === "none") return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+    };
+  }, [activeSheet]);
 
   useEffect(() => {
     if (supportOpenSignal > 0 && user) {
@@ -520,23 +538,25 @@ export default function AccountProfile({
         </motion.button>
       </div>
 
-      {/* iOS Bottom Sheets for Address, Rewards, and Support */}
-      <AnimatePresence>
-        {activeSheet !== "none" && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-[#141C18]/60 backdrop-blur-xs"
-          >
-            <motion.div
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={IOS_SHEET_SPRING}
-              className="bg-[#FBF9F5] w-full max-w-lg rounded-t-[28px] max-h-[90vh] overflow-y-auto px-5 pt-2.5 pb-7 shadow-2xl border-t border-[#E6E2D8]"
-            >
+      {/* iOS Bottom Sheets for Address, Rewards, and Support rendered via Portal to guarantee viewport anchoring */}
+      {isClient &&
+        createPortal(
+          <AnimatePresence>
+            {activeSheet !== "none" && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                className="fixed inset-0 z-50 flex items-end justify-center bg-[#141C18]/60 backdrop-blur-xs"
+              >
+                <motion.div
+                  initial={{ y: "100%" }}
+                  animate={{ y: 0 }}
+                  exit={{ y: "100%" }}
+                  transition={IOS_SHEET_SPRING}
+                  className="bg-[#FBF9F5] w-full max-w-lg rounded-t-[28px] max-h-[90vh] overflow-y-auto overscroll-contain px-5 pt-2.5 pb-7 shadow-2xl border-t border-[#E6E2D8]"
+                >
               <div className="w-10 h-1 rounded-full bg-[#DCE3DD] mx-auto mb-3" />
 
               {/* SHEET 1: SAVED ADDRESS & GPS */}
@@ -1034,10 +1054,14 @@ export default function AccountProfile({
                   </AnimatePresence>
                 </div>
               )}
-            </motion.div>
-          </motion.div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
     </main>
   );
 }
+
+export default memo(AccountProfile);

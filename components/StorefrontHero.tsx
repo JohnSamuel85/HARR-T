@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, memo } from "react";
 import Link from "next/link";
 import {
   motion,
@@ -72,7 +72,7 @@ const AMBIENT_MOTES = [
   { id: "m7", kind: "cube", left: "92%", size: 11, delay: 1.4, duration: 8.8, drift: -9, rotate: 30 },
 ] as const;
 
-export default function StorefrontHero({
+function StorefrontHero({
   settings,
   productsCount,
   kitProducts,
@@ -559,3 +559,5 @@ export default function StorefrontHero({
     </section>
   );
 }
+
+export default memo(StorefrontHero);

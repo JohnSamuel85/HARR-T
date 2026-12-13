@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, memo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Product, CartItem } from "@/lib/types";
 import { IOS_SPRING } from "@/lib/motion";
@@ -21,7 +21,7 @@ const WEIGHT_OPTIONS = [
   { label: "1kg", grams: 1000 },
 ];
 
-export default function CategoryBrowser({
+function CategoryBrowser({
   products,
   categories,
   activeCategory,
@@ -295,3 +295,5 @@ export default function CategoryBrowser({
     </main>
   );
 }
+
+export default memo(CategoryBrowser);

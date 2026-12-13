@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo, useEffect, useCallback, useRef, useSyncExternalStore, memo } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import type { User } from "@supabase/supabase-js";
@@ -105,7 +106,12 @@ function formatOrderTimestamp(isoDate: string): string {
   return `${dayPart}, ${timePart}`;
 }
 
-export default function OrdersHistory({
+const subscribeNoop = () => () => {};
+const getIsClient = () => true;
+const getIsServer = () => false;
+
+function OrdersHistory({
+  isActive = true,
   user,
   orders,
   products,
@@ -115,6 +121,7 @@ export default function OrdersHistory({
   onReorderOrder,
   onOpenSupportForOrder,
 }: {
+  isActive?: boolean;
   user: User | null;
   orders: Order[];
   products: Product[];
@@ -125,6 +132,7 @@ export default function OrdersHistory({
   onOpenSupportForOrder: (orderId: string) => void;
 }) {
   const supabase = useMemo(() => createClient(), []);
+  const isClient = useSyncExternalStore(subscribeNoop, getIsClient, getIsServer);
   const [liveOrders, setLiveOrders] = useState<Order[]>(orders);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
@@ -151,29 +159,39 @@ export default function OrdersHistory({
     setReviewError(null);
   }, [selectedOrderId]);
 
-  const fetchUserReviews = useCallback(async () => {
-    if (!user) {
-      setReviewsByOrder({});
-      return;
-    }
-    const { data } = await supabase
-      .from("order_reviews")
-      .select("order_id, rating, tags, comment, created_at")
-      .eq("user_id", user.id);
+  const reviewsLoadedUserIdRef = useRef<string | null>(null);
+  const fetchUserReviews = useCallback(
+    async (force = false) => {
+      const userId = user?.id ?? null;
+      if (!userId) {
+        reviewsLoadedUserIdRef.current = null;
+        queueMicrotask(() => setReviewsByOrder({}));
+        return;
+      }
+      if (!force && reviewsLoadedUserIdRef.current === userId) {
+        return;
+      }
+      const { data } = await supabase
+        .from("order_reviews")
+        .select("order_id, rating, tags, comment, created_at")
+        .eq("user_id", userId);
 
-    if (Array.isArray(data)) {
-      const map: ReviewsByOrderMap = {};
-      (data as SavedOrderReview[]).forEach((rev) => {
-        if (rev?.order_id) map[rev.order_id] = rev;
-      });
-      setReviewsByOrder(map);
-    }
-  }, [supabase, user]);
+      if (Array.isArray(data)) {
+        const map: ReviewsByOrderMap = {};
+        (data as SavedOrderReview[]).forEach((rev) => {
+          if (rev?.order_id) map[rev.order_id] = rev;
+        });
+        reviewsLoadedUserIdRef.current = userId;
+        setReviewsByOrder(map);
+      }
+    },
+    [supabase, user?.id]
+  );
 
   useEffect(() => {
     fetchUserReviews();
 
-    const onSync = () => fetchUserReviews();
+    const onSync = () => fetchUserReviews(true);
     window.addEventListener(REVIEW_SYNC_EVENT, onSync);
     return () => window.removeEventListener(REVIEW_SYNC_EVENT, onSync);
   }, [fetchUserReviews]);
@@ -197,9 +215,9 @@ export default function OrdersHistory({
     [liveOrders]
   );
 
-  // Live Realtime + 3.5s sync whenever an order is active
+  // Live Realtime + 3.5s sync whenever an order is active and tab is visible
   useEffect(() => {
-    if (!user || !hasActiveOrder) return;
+    if (!isActive || !user || !hasActiveOrder) return;
 
     const channel = supabase
       .channel(`customer-live-orders-${user.id}`)
@@ -228,7 +246,7 @@ export default function OrdersHistory({
       clearInterval(interval);
       supabase.removeChannel(channel);
     };
-  }, [user, hasActiveOrder, supabase, silentSyncUserOrders]);
+  }, [isActive, user, hasActiveOrder, supabase, silentSyncUserOrders]);
 
   const liveSelectedOrder = useMemo(() => {
     if (!selectedOrderId) return null;
@@ -541,7 +559,7 @@ export default function OrdersHistory({
         </div>
       )}
 
-      {loadingOrders ? (
+      {loadingOrders && liveOrders.length === 0 ? (
         <VeggieLoader label="Fetching your kitchen orders..." />
       ) : liveOrders.length === 0 ? (
         <div className="prepit-glass-card rounded-[28px] p-10 text-center">
@@ -941,9 +959,11 @@ export default function OrdersHistory({
         </div>
       )}
 
-      {/* FULL-SCREEN ORDER DETAILS VIEW */}
-      <AnimatePresence>
-        {liveSelectedOrder && (
+      {/* FULL-SCREEN ORDER DETAILS VIEW rendered via Portal to stay viewport-anchored */}
+      {isClient &&
+        createPortal(
+          <AnimatePresence>
+            {liveSelectedOrder && (
           <motion.div
             initial={{ opacity: 0, x: 24 }}
             animate={{ opacity: 1, x: 0 }}
@@ -1432,8 +1452,12 @@ export default function OrdersHistory({
               </div>
             </div>
           </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
     </main>
   );
 }
+
+export default memo(OrdersHistory);
