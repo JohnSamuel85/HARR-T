@@ -52,7 +52,6 @@ import {
   IconGpsTarget,
   IconDeliveryVan,
   IconLayersAll,
-  IconCouponTag,
   IconChevronRight,
   IconChevronDown,
   IconSoundWave,
@@ -219,7 +218,7 @@ export default function Storefront({
       try {
         const savedMute = localStorage.getItem("prepit_sound_muted_v1");
         if (savedMute === "true") setMuted(true);
-      } catch {}
+      } catch { }
     });
     const params = new URLSearchParams(window.location.search);
     const refParam = params.get("ref");
@@ -233,7 +232,7 @@ export default function Storefront({
       const next = !prev;
       try {
         localStorage.setItem("prepit_sound_muted_v1", String(next));
-      } catch {}
+      } catch { }
       if (!next) {
         playWeightTick(false, 1.2);
       }
@@ -245,7 +244,7 @@ export default function Storefront({
     (product: Product) => {
       try {
         playStudioOpen(muted);
-      } catch {}
+      } catch { }
       setActiveProduct(product);
     },
     [muted]
@@ -270,7 +269,7 @@ export default function Storefront({
           SAVED_LOCATION_STORAGE_KEY,
           JSON.stringify({ lat, lng, label, isCustom })
         );
-      } catch {}
+      } catch { }
     },
     []
   );
@@ -293,7 +292,7 @@ export default function Storefront({
       ) {
         return parsed;
       }
-    } catch {}
+    } catch { }
     return null;
   }, []);
 
@@ -315,11 +314,11 @@ export default function Storefront({
             addr.house_number && addr.road
               ? `${addr.house_number}, ${addr.road}`
               : addr.road ||
-                addr.neighbourhood ||
-                addr.suburb ||
-                addr.residential ||
-                addr.quarter ||
-                "";
+              addr.neighbourhood ||
+              addr.suburb ||
+              addr.residential ||
+              addr.quarter ||
+              "";
           const part2 =
             addr.suburb && addr.suburb !== part1
               ? addr.suburb
@@ -349,7 +348,7 @@ export default function Storefront({
             }
           }
         }
-      } catch {}
+      } catch { }
 
       if (fallbackAddress && fallbackAddress.trim()) {
         setGpsMessage(fallbackAddress.trim());
@@ -414,7 +413,7 @@ export default function Storefront({
           payload.flat_address = addressLabel.trim();
         }
         await supabase.from("profiles").upsert(payload, { onConflict: "id" });
-      } catch {}
+      } catch { }
     },
     [supabase]
   );
@@ -472,7 +471,7 @@ export default function Storefront({
             setLandmark(syncedProfile.landmark || "");
             return;
           }
-        } catch {}
+        } catch { }
 
         if (!flatAddress.trim()) {
           setFlatAddress(label);
@@ -503,7 +502,7 @@ export default function Storefront({
         const data = (await res.json()) as ReferralSummary;
         setReferralSummary(data);
       }
-    } catch {}
+    } catch { }
   }, []);
 
   const fetchMyOrders = useCallback(async () => {
@@ -1097,7 +1096,7 @@ export default function Storefront({
       if (typeof navigator !== "undefined" && navigator.vibrate) {
         navigator.vibrate(15);
       }
-    } catch {}
+    } catch { }
 
     setCart((prev) => {
       const existing = prev.find((item) => item.key === key);
@@ -1124,7 +1123,7 @@ export default function Storefront({
   const addKitToCart = () => {
     try {
       playAddChime(muted);
-    } catch {}
+    } catch { }
 
     setCart((prev) => {
       const next = [...prev];
@@ -1198,7 +1197,7 @@ export default function Storefront({
     if (addedCount > 0) {
       try {
         playAddChime(muted);
-      } catch {}
+      } catch { }
       setIsCartOpen(true);
     } else {
       alert("Items from this past order are currently out of stock today.");
@@ -1208,7 +1207,7 @@ export default function Storefront({
   const handleSelectShowcaseTile = (categoryMatch: string) => {
     try {
       playChopSound(muted);
-    } catch {}
+    } catch { }
     const exists = categories.includes(categoryMatch);
     setActiveCategory(exists ? categoryMatch : "All");
     switchTab("categories");
@@ -1346,7 +1345,7 @@ export default function Storefront({
 
       try {
         playOrderSuccessSound(muted);
-      } catch {}
+      } catch { }
 
       confetti({ particleCount: 70, spread: 65, origin: { y: 0.6 } });
       setCart([]);
@@ -1442,9 +1441,8 @@ export default function Storefront({
                       [product.id]: w.grams,
                     }));
                   }}
-                  className={`relative py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold transition-colors tabular-nums ${
-                    isSelected ? "text-[#D9F99D]" : "text-[#5C6B63] hover:text-[#141C18]"
-                  }`}
+                  className={`relative py-1 rounded-full text-[10px] sm:text-[11px] font-extrabold transition-colors tabular-nums ${isSelected ? "text-[#D9F99D]" : "text-[#5C6B63] hover:text-[#141C18]"
+                    }`}
                 >
                   {isSelected && (
                     <motion.span
@@ -1466,7 +1464,7 @@ export default function Storefront({
               onChange={(e) => {
                 try {
                   playChopSound(muted);
-                } catch {}
+                } catch { }
                 setSelectedCuts((prev) => ({
                   ...prev,
                   [product.id]: e.target.value,
@@ -1578,50 +1576,53 @@ export default function Storefront({
       <header className="sticky top-0 z-30 bg-[#FBF9F5]/80 backdrop-blur-xl text-[#141C18] border-b border-white/85 shadow-[0_8px_28px_-14px_rgba(7,42,32,0.14)] transition-colors duration-300">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5">
           <div className="flex items-center justify-between gap-2 sm:gap-3">
-            <div className="flex items-center gap-2 sm:gap-3.5 flex-1 min-w-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch("");
-                  switchTab("home");
-                }}
-                className="flex items-center gap-2 shrink-0 group cursor-pointer"
-              >
-                <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#0D4F3C] text-[#D9F99D] flex items-center justify-center shadow-md shadow-[#0D4F3C]/20 group-hover:scale-105 transition-transform">
-                  <IconCleaverSlice className="w-4 h-4 sm:w-5 sm:h-5" />
-                </span>
-                <span className="font-display font-extrabold text-base sm:text-xl tracking-tight text-[#141C18]">
-                  {settings.shop_name || "Prepit"}
-                </span>
-              </button>
+            <div className="flex items-center gap-3 sm:gap-5 flex-1 min-w-0">
+              {/* Brand Logo + Title stacked above Location Detection */}
+              <div className="flex flex-col items-start gap-1.5 min-w-0">
+                <div className="flex items-center gap-2 sm:gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch("");
+                      switchTab("home");
+                    }}
+                    className="flex items-center gap-2 shrink-0 group cursor-pointer"
+                  >
+                    <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#0D4F3C] text-[#D9F99D] flex items-center justify-center shadow-md shadow-[#0D4F3C]/20 group-hover:scale-105 transition-transform">
+                      <IconCleaverSlice className="w-4 h-4 sm:w-5 sm:h-5" />
+                    </span>
+                    <span className="font-display font-extrabold text-base sm:text-xl tracking-tight text-[#141C18]">
+                      {settings.shop_name || "Prepit"}
+                    </span>
+                  </button>
 
-              <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#0D4F3C]/10 text-[#0D4F3C] shrink-0">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#0D4F3C] animate-pulse" />
-                <IconExpressTimer className="w-3 h-3" />
-                <span>45 Mins</span>
-              </span>
+                  <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#0D4F3C]/10 text-[#0D4F3C] shrink-0">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#0D4F3C] animate-pulse" />
+                    <IconExpressTimer className="w-3 h-3" />
+                    <span>45 Mins</span>
+                  </span>
+                </div>
 
-              {/* Top-bar GPS Selector Pill */}
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.97 }}
-                onClick={() => setIsLocationModalOpen(true)}
-                className="prepit-glass-pill flex items-center gap-1 sm:gap-1.5 text-left px-2.5 sm:px-3 py-1.5 rounded-full flex-1 min-w-0 max-w-[165px] sm:max-w-[280px] group"
-              >
-                <IconDoorstepPin
-                  className={`w-3.5 h-3.5 shrink-0 ${
-                    gpsStatus === "out_of_range" ? "text-red-500" : "text-[#0D4F3C]"
-                  }`}
-                />
-                <span
-                  className={`text-[11px] font-bold truncate ${
-                    gpsStatus === "out_of_range" ? "text-red-700" : "text-[#141C18]"
-                  }`}
+                {/* Top-bar GPS Selector Pill placed just below Logo & Title */}
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => setIsLocationModalOpen(true)}
+                  className="prepit-glass-pill flex items-center gap-1 sm:gap-1.5 text-left px-2.5 sm:px-3 py-1 rounded-full max-w-[235px] sm:max-w-[300px] min-w-0 group"
                 >
-                  {resolvedLocationText}
-                </span>
-                <IconChevronDown className="w-3 h-3 shrink-0 text-[#5C6B63]" />
-              </motion.button>
+                  <IconDoorstepPin
+                    className={`w-3.5 h-3.5 shrink-0 ${gpsStatus === "out_of_range" ? "text-red-500" : "text-[#0D4F3C]"
+                      }`}
+                  />
+                  <span
+                    className={`text-[11px] font-bold truncate ${gpsStatus === "out_of_range" ? "text-red-700" : "text-[#141C18]"
+                      }`}
+                  >
+                    {resolvedLocationText}
+                  </span>
+                  <IconChevronDown className="w-3 h-3 shrink-0 text-[#5C6B63]" />
+                </motion.button>
+              </div>
 
               {/* Desktop Frosted Search Bar */}
               <div className="hidden md:flex items-center flex-1 max-w-sm relative">
@@ -1849,7 +1850,7 @@ export default function Storefront({
                   onSelectDish={(dish) => {
                     try {
                       playChopSound(muted);
-                    } catch {}
+                    } catch { }
                     setSelectedDish(dish);
                   }}
                   kitTotalPrice={kitTotalPrice}
@@ -1895,11 +1896,10 @@ export default function Storefront({
                             playWeightTick(muted, 1.05);
                             setActiveCategory(cat);
                           }}
-                          className={`relative inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-extrabold whitespace-nowrap transition-colors ${
-                            isActive
+                          className={`relative inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-extrabold whitespace-nowrap transition-colors ${isActive
                               ? "text-[#D9F99D] shadow-[0_6px_14px_-4px_rgba(13,79,60,0.4)]"
                               : "prepit-glass-pill text-[#2D3B34] hover:text-[#0D4F3C]"
-                          }`}
+                            }`}
                         >
                           {isActive && (
                             <motion.span
@@ -1963,7 +1963,7 @@ export default function Storefront({
                 onSelectCut={(product, cut) => {
                   try {
                     playChopSound(muted);
-                  } catch {}
+                  } catch { }
                   setSelectedCuts((prev) => ({ ...prev, [product.id]: cut }));
                 }}
                 cart={cart}
@@ -2105,10 +2105,10 @@ export default function Storefront({
                       {referralDiscountAmount > 0
                         ? `${referralPercent}% referral off`
                         : isExtendedDelivery
-                        ? `Doorstep delivery ₹${deliveryFee}`
-                        : amountNeededForFree > 0
-                        ? `₹${amountNeededForFree} to free delivery`
-                        : "Free delivery"}
+                          ? `Doorstep delivery ₹${deliveryFee}`
+                          : amountNeededForFree > 0
+                            ? `₹${amountNeededForFree} to free delivery`
+                            : "Free delivery"}
                     </p>
                     <p className="font-display font-extrabold text-sm text-white leading-tight">
                       ₹{grandTotal}
@@ -2172,20 +2172,18 @@ export default function Storefront({
 
                 <div className="relative z-10">
                   <Icon
-                    className={`w-4 h-4 sm:w-[17px] sm:h-[17px] transition-colors ${
-                      isActive ? "text-[#D9F99D]" : "text-[#5C6B63]"
-                    }`}
+                    className={`w-4 h-4 sm:w-[17px] sm:h-[17px] transition-colors ${isActive ? "text-[#D9F99D]" : "text-[#5C6B63]"
+                      }`}
                   />
                   {nav.hasDot && (
                     <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-[#D9F99D] ring-2 ring-[#0D4F3C]" />
                   )}
                 </div>
                 <span
-                  className={`relative z-10 text-[10px] sm:text-xs tracking-tight transition-colors ${
-                    isActive
+                  className={`relative z-10 text-[10px] sm:text-xs tracking-tight transition-colors ${isActive
                       ? "font-extrabold text-[#D9F99D]"
                       : "font-bold text-[#5C6B63]"
-                  }`}
+                    }`}
                 >
                   {nav.label}
                 </span>
@@ -2368,23 +2366,6 @@ export default function Storefront({
                     )}
                   </div>
 
-                  {/* Referral Code Box for First-Time Users */}
-                  {user && !referralSummary?.already_referred && userOrders.length === 0 && (
-                    <div className="mt-4 bg-white/80 border border-white rounded-2xl p-3">
-                      <label className="text-xs font-extrabold text-[#141C18] flex items-center gap-1.5">
-                        <IconCouponTag className="w-3.5 h-3.5 text-[#0D4F3C]" />
-                        <span>Friend&apos;s Referral Code (Optional)</span>
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="e.g., ABCD1234"
-                        value={referralInput}
-                        onChange={(e) => setReferralInput(e.target.value.toUpperCase())}
-                        className="w-full mt-1.5 bg-[#FBF9F5] border border-[#DCE3DD] rounded-xl px-3 py-2 text-xs font-extrabold uppercase tracking-wider focus:outline-none focus:border-[#0D4F3C]"
-                      />
-                    </div>
-                  )}
-
                   {/* Delivery Time Slot Switcher */}
                   <div className="mt-5">
                     <label className="text-xs font-extrabold text-[#141C18] flex items-center gap-1.5 mb-2">
@@ -2403,9 +2384,8 @@ export default function Storefront({
                               playWeightTick(muted, 1.05);
                               setDeliverySlot(slot);
                             }}
-                            className={`relative py-2 px-1.5 rounded-full text-[11px] font-bold text-center transition-colors ${
-                              isSelected ? "text-[#D9F99D]" : "text-[#2D3B34]"
-                            }`}
+                            className={`relative py-2 px-1.5 rounded-full text-[11px] font-bold text-center transition-colors ${isSelected ? "text-[#D9F99D]" : "text-[#2D3B34]"
+                              }`}
                           >
                             {isSelected && (
                               <motion.span
@@ -2437,11 +2417,10 @@ export default function Storefront({
                               playWeightTick(muted, 1.08);
                               toggleNote(note);
                             }}
-                            className={`px-3 py-1 rounded-full text-[11px] font-bold border transition-colors ${
-                              active
+                            className={`px-3 py-1 rounded-full text-[11px] font-bold border transition-colors ${active
                                 ? "bg-[#ECFCCB] text-[#0D4F3C] border-[#BEF264]"
                                 : "bg-white/80 text-[#5C6B63] border-[#DCE3DD]"
-                            }`}
+                              }`}
                           >
                             {active ? "✓ " : "+ "}
                             {note}
@@ -2468,11 +2447,10 @@ export default function Storefront({
 
                     {gpsMessage && (
                       <p
-                        className={`text-xs px-3 py-2 rounded-xl border font-semibold ${
-                          gpsStatus === "out_of_range"
+                        className={`text-xs px-3 py-2 rounded-xl border font-semibold ${gpsStatus === "out_of_range"
                             ? "bg-red-50 text-red-700 border-red-200"
                             : "bg-[#F1F7F4] text-[#0D4F3C] border-[#CFE3D8]"
-                        }`}
+                          }`}
                       >
                         {gpsMessage}
                       </p>
@@ -2604,7 +2582,7 @@ export default function Storefront({
         onUseCurrentLocation={() => {
           try {
             localStorage.removeItem(SAVED_LOCATION_STORAGE_KEY);
-          } catch {}
+          } catch { }
           detectLocation();
         }}
         onSaveCustomLocation={handleSaveCustomLocation}
