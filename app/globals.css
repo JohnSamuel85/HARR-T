@@ -1,0 +1,385 @@
+@import "tailwindcss";
+
+:root {
+  --background: #fbf9f5;
+  --foreground: #141c18;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-sans), var(--font-sora), system-ui, sans-serif;
+  --font-display: var(--font-sora), var(--font-sans), system-ui, sans-serif;
+  --font-mono: var(--font-sora), monospace;
+}
+
+html,
+body {
+  overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans), var(--font-sora), system-ui, sans-serif;
+}
+
+h1,
+h2,
+.font-display {
+  font-family: var(--font-sora), var(--font-sans), system-ui, sans-serif;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+/* =========================================================
+   PREPIT ATELIER AMBIENT CANVAS & SPECULAR GLASS SURFACES
+   ========================================================= */
+
+.prepit-ambient-canvas {
+  background-color: #fbf9f5;
+  background-image:
+    radial-gradient(at 8% 8%, rgba(13, 79, 60, 0.08) 0px, transparent 48%),
+    radial-gradient(at 90% 6%, rgba(217, 249, 157, 0.28) 0px, transparent 50%),
+    radial-gradient(at 78% 58%, rgba(13, 79, 60, 0.05) 0px, transparent 46%),
+    radial-gradient(at 15% 86%, rgba(217, 249, 157, 0.2) 0px, transparent 52%);
+}
+
+.prepit-glass-card {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    0 12px 34px -12px rgba(7, 42, 32, 0.09),
+    inset 0 1px 0 rgba(255, 255, 255, 0.94);
+}
+
+.prepit-glass-pill {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    0 4px 14px -6px rgba(7, 42, 32, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.prepit-glass-dark-stage {
+  background: linear-gradient(135deg, #062219 0%, #0d4f3c 55%, #07291f 100%);
+  border: 1px solid rgba(217, 249, 157, 0.18);
+  box-shadow:
+    0 26px 60px -16px rgba(5, 28, 21, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.prepit-glass-dark-card {
+  background: rgba(255, 255, 255, 0.075);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.prepit-glass-dock {
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 18px 42px -12px rgba(7, 42, 32, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+}
+
+.prepit-card-3d {
+  transform: perspective(900px) translateZ(0);
+  transition:
+    transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.25s ease;
+}
+
+.prepit-card-3d:hover {
+  transform: perspective(900px) translateY(-3px) translateZ(0);
+}
+
+/* Complete Leaflet map & tile layout without external PNG URLs */
+.leaflet-container {
+  position: relative;
+  overflow: hidden;
+  background: #e8efea;
+  font-family: inherit;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.leaflet-pane,
+.leaflet-tile,
+.leaflet-marker-icon,
+.leaflet-marker-shadow,
+.leaflet-tile-container,
+.leaflet-pane > svg,
+.leaflet-pane > canvas,
+.leaflet-zoom-box,
+.leaflet-image-layer,
+.leaflet-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.leaflet-tile-pane {
+  z-index: 200;
+}
+.leaflet-overlay-pane {
+  z-index: 400;
+}
+.leaflet-shadow-pane {
+  z-index: 500;
+}
+.leaflet-marker-pane {
+  z-index: 600;
+}
+.leaflet-tooltip-pane {
+  z-index: 650;
+}
+.leaflet-popup-pane {
+  z-index: 700;
+}
+.leaflet-tile {
+  filter: inherit;
+  visibility: inherit;
+  width: 256px;
+  height: 256px;
+  max-width: none !important;
+  max-height: none !important;
+}
+.leaflet-tile-loaded {
+  visibility: visible;
+}
+.leaflet-zoom-animated {
+  transform-origin: 0 0;
+}
+.leaflet-marker-icon {
+  display: block;
+}
+.leaflet-control-attribution {
+  display: none !important;
+}
+
+/* =========================================================
+   PREPIT CUSTOMER LIGHT & DARK THEME (OBSIDIAN EMERALD)
+   ========================================================= */
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+html.prepit-theme-fading,
+html.prepit-theme-fading * {
+  transition: background-color 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 280ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+html[data-customer-theme="dark"] {
+  color-scheme: dark;
+}
+
+html[data-customer-theme="dark"] body {
+  background-color: #09110e !important;
+  color: #f2f6f3 !important;
+}
+
+html[data-customer-theme="dark"] .prepit-ambient-canvas {
+  background-color: #09110e !important;
+  background-image:
+    radial-gradient(at 10% 10%, rgba(21, 94, 67, 0.24) 0px, transparent 50%),
+    radial-gradient(at 88% 12%, rgba(217, 249, 157, 0.08) 0px, transparent 48%),
+    radial-gradient(at 78% 72%, rgba(13, 79, 60, 0.2) 0px, transparent 52%) !important;
+}
+
+html[data-customer-theme="dark"] .prepit-glass-card {
+  background: rgba(18, 30, 25, 0.74) !important;
+  border-color: rgba(126, 232, 184, 0.14) !important;
+  box-shadow:
+    0 14px 36px -12px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+html[data-customer-theme="dark"] .prepit-glass-pill {
+  background: rgba(20, 34, 28, 0.82) !important;
+  border-color: rgba(126, 232, 184, 0.16) !important;
+  color: #e8f5ee !important;
+}
+
+html[data-customer-theme="dark"] .prepit-glass-dock {
+  background: rgba(14, 24, 20, 0.86) !important;
+  border-color: rgba(126, 232, 184, 0.18) !important;
+  box-shadow:
+    0 20px 44px -12px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+/* 1. Catch all solid & translucent light backgrounds */
+html[data-customer-theme="dark"] [class^="bg-white"],
+html[data-customer-theme="dark"] [class*=" bg-white"],
+html[data-customer-theme="dark"] [class^="bg-[#F"],
+html[data-customer-theme="dark"] [class*=" bg-[#F"],
+html[data-customer-theme="dark"] [class^="bg-[#E"],
+html[data-customer-theme="dark"] [class*=" bg-[#E"],
+html[data-customer-theme="dark"] [class^="bg-emerald-50"],
+html[data-customer-theme="dark"] [class*=" bg-emerald-50"],
+html[data-customer-theme="dark"] [class^="bg-lime-50"],
+html[data-customer-theme="dark"] [class*=" bg-lime-50"],
+html[data-customer-theme="dark"] [class^="bg-green-50"],
+html[data-customer-theme="dark"] [class*=" bg-green-50"],
+html[data-customer-theme="dark"] [class^="bg-stone-50"],
+html[data-customer-theme="dark"] [class*=" bg-stone-50"],
+html[data-customer-theme="dark"] [class^="bg-zinc-50"],
+html[data-customer-theme="dark"] [class*=" bg-zinc-50"],
+html[data-customer-theme="dark"] [class^="bg-gray-50"],
+html[data-customer-theme="dark"] [class*=" bg-gray-50"] {
+  background-color: #121d18 !important;
+}
+
+/* 2. Convert light gradients into rich dark emerald */
+html[data-customer-theme="dark"] [class^="from-white"],
+html[data-customer-theme="dark"] [class*=" from-white"],
+html[data-customer-theme="dark"] [class^="from-[#F"],
+html[data-customer-theme="dark"] [class*=" from-[#F"],
+html[data-customer-theme="dark"] [class^="from-[#E"],
+html[data-customer-theme="dark"] [class*=" from-[#E"],
+html[data-customer-theme="dark"] [class^="from-emerald-50"],
+html[data-customer-theme="dark"] [class*=" from-emerald-50"],
+html[data-customer-theme="dark"] [class^="from-lime-50"],
+html[data-customer-theme="dark"] [class*=" from-lime-50"],
+html[data-customer-theme="dark"] [class^="from-green-50"],
+html[data-customer-theme="dark"] [class*=" from-green-50"],
+html[data-customer-theme="dark"] [class^="to-[#E"],
+html[data-customer-theme="dark"] [class*=" to-[#E"],
+html[data-customer-theme="dark"] [class^="to-[#F"],
+html[data-customer-theme="dark"] [class*=" to-[#F"] {
+  background-image: linear-gradient(135deg, #132a20 0%, #1b3b2d 100%) !important;
+  background-color: #132a20 !important;
+}
+
+/* 3. Main page canvas stays deepest obsidian */
+html[data-customer-theme="dark"] .bg-\[\#F7F5EF\],
+html[data-customer-theme="dark"] .bg-\[\#FBF9F5\],
+html[data-customer-theme="dark"] .bg-\[\#F4F5F2\],
+html[data-customer-theme="dark"] .bg-\[\#F4F5F7\],
+html[data-customer-theme="dark"] .bg-\[\#FBF9F5\]\/70,
+html[data-customer-theme="dark"] .bg-\[\#FBF9F5\]\/80 {
+  background-color: #09110e !important;
+}
+
+/* 4. Top sticky header */
+html[data-customer-theme="dark"] header {
+  background-color: rgba(9, 17, 14, 0.88) !important;
+  background-image: none !important;
+  border-color: #1f3329 !important;
+}
+
+/* 5. Soft inner boxes, veggie illustration backdrops & badges */
+html[data-customer-theme="dark"] .bg-\[\#F1F7F4\],
+html[data-customer-theme="dark"] .bg-\[\#F7F8FA\],
+html[data-customer-theme="dark"] .bg-\[\#F7F9F8\],
+html[data-customer-theme="dark"] .bg-\[\#FAFBF9\],
+html[data-customer-theme="dark"] .bg-\[\#E8F4EE\],
+html[data-customer-theme="dark"] .bg-\[\#F2EFE8\],
+html[data-customer-theme="dark"] .bg-\[\#ECE8DD\] {
+  background-color: #182720 !important;
+}
+
+html[data-customer-theme="dark"] .bg-\[\#ECFCCB\],
+html[data-customer-theme="dark"] .bg-\[\#ECFCCB\]\/55,
+html[data-customer-theme="dark"] .bg-\[\#E6F7EE\] {
+  background-color: #163325 !important;
+}
+
+/* 6. Preserve signature Prepit emerald & bright lime buttons */
+html[data-customer-theme="dark"] .bg-\[\#0D4F3C\] {
+  background-color: #0d4f3c !important;
+}
+
+html[data-customer-theme="dark"] .bg-\[\#D9F99D\] {
+  background-color: #d9f99d !important;
+}
+
+/* 7. Crisp text hierarchy */
+html[data-customer-theme="dark"] .text-\[\#141C18\],
+html[data-customer-theme="dark"] .text-\[\#2D3B34\] {
+  color: #f2f6f3 !important;
+}
+
+html[data-customer-theme="dark"] .text-\[\#5C6B63\],
+html[data-customer-theme="dark"] .text-\[\#6B7280\],
+html[data-customer-theme="dark"] .text-\[\#4B5563\],
+html[data-customer-theme="dark"] .text-\[\#7D8C84\],
+html[data-customer-theme="dark"] .text-\[\#8A9990\] {
+  color: #9eb3a7 !important;
+}
+
+html[data-customer-theme="dark"] .text-\[\#0D4F3C\],
+html[data-customer-theme="dark"] .text-\[\#15803D\] {
+  color: #7ee8b8 !important;
+}
+
+/* Keep dark emerald text legible inside bright lime buttons/chips */
+html[data-customer-theme="dark"] .bg-\[\#D9F99D\].text-\[\#0D4F3C\],
+html[data-customer-theme="dark"] .bg-\[\#D9F99D\] .text-\[\#0D4F3C\] {
+  color: #0d4f3c !important;
+}
+
+/* 8. Subtle dark borders & dividers */
+html[data-customer-theme="dark"] [class^="border-[#E"],
+html[data-customer-theme="dark"] [class*=" border-[#E"],
+html[data-customer-theme="dark"] [class^="border-[#F"],
+html[data-customer-theme="dark"] [class*=" border-[#F"],
+html[data-customer-theme="dark"] [class^="border-[#D"],
+html[data-customer-theme="dark"] [class*=" border-[#D"],
+html[data-customer-theme="dark"] [class^="border-[#C"],
+html[data-customer-theme="dark"] [class*=" border-[#C"],
+html[data-customer-theme="dark"] .border-\[\#BEF264\] {
+  border-color: #24392f !important;
+}
+
+html[data-customer-theme="dark"] .divide-\[\#F0ECE3\] > :not(:first-child),
+html[data-customer-theme="dark"] .divide-\[\#F0F2F5\] > :not(:first-child),
+html[data-customer-theme="dark"] .divide-\[\#ECE8DD\] > :not(:first-child) {
+  border-color: #20332a !important;
+}
+
+/* 9. Form inputs & search bars */
+html[data-customer-theme="dark"] input:not([type="checkbox"]):not([type="radio"]),
+html[data-customer-theme="dark"] textarea,
+html[data-customer-theme="dark"] select {
+  background-color: #16241e !important;
+  color: #f2f6f3 !important;
+  border-color: #294136 !important;
+}
+
+html[data-customer-theme="dark"] input::placeholder,
+html[data-customer-theme="dark"] textarea::placeholder {
+  color: #799184 !important;
+}
+
+/* 10. Soften Leaflet map tiles at night */
+html[data-customer-theme="dark"] .leaflet-tile-pane {
+  filter: brightness(0.86) contrast(1.06);
+}
