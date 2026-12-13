@@ -1575,10 +1575,10 @@ export default function Storefront({
       {/* Sticky Frosted Glass Atelier Header */}
       <header className="sticky top-0 z-30 bg-[#FBF9F5]/80 backdrop-blur-xl text-[#141C18] border-b border-white/85 shadow-[0_8px_28px_-14px_rgba(7,42,32,0.14)] transition-colors duration-300">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5">
-          <div className="flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-start sm:items-center justify-between gap-2 sm:gap-3">
             <div className="flex items-center gap-3 sm:gap-5 flex-1 min-w-0">
               {/* Brand Logo + Title stacked above Location Detection */}
-              <div className="flex flex-col items-start gap-1.5 min-w-0">
+              <div className="flex flex-col items-start gap-1.5 min-w-0 max-w-full">
                 <div className="flex items-center gap-2 sm:gap-2.5">
                   <button
                     type="button"
@@ -1608,7 +1608,7 @@ export default function Storefront({
                   type="button"
                   whileTap={{ scale: 0.97 }}
                   onClick={() => setIsLocationModalOpen(true)}
-                  className="prepit-glass-pill flex items-center gap-1 sm:gap-1.5 text-left px-2.5 sm:px-3 py-1 rounded-full max-w-[235px] sm:max-w-[300px] min-w-0 group"
+                  className="prepit-glass-pill flex items-center gap-1 sm:gap-1.5 text-left px-2.5 sm:px-3 py-1 rounded-full max-w-full sm:max-w-[300px] min-w-0 group"
                 >
                   <IconDoorstepPin
                     className={`w-3.5 h-3.5 shrink-0 ${gpsStatus === "out_of_range" ? "text-red-500" : "text-[#0D4F3C]"
@@ -1648,7 +1648,7 @@ export default function Storefront({
             </div>
 
             {/* Right Controls: Sound Mute Toggle, Support, Profile */}
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 self-start sm:self-center">
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.92 }}
