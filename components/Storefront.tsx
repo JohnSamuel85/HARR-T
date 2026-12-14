@@ -1458,6 +1458,16 @@ export default function Storefront({
     return products.filter((p) => p.category === activeCategory);
   }, [products, activeCategory]);
 
+  const activeDetailProducts = useMemo(() => {
+    if (search.trim().length > 0) return searchResults;
+    return homeFilteredProducts;
+  }, [search, searchResults, homeFilteredProducts]);
+
+  const resolvedActiveProduct = useMemo(() => {
+    if (!activeProduct) return null;
+    return products.find((p) => p.id === activeProduct.id) ?? activeProduct;
+  }, [activeProduct, products]);
+
   const kitProducts = useMemo(() => {
     return products.filter((p) =>
       selectedDish.keywords.some((kw) => p.name_en.toLowerCase().includes(kw))
@@ -1639,6 +1649,14 @@ export default function Storefront({
 
   const handleSelectWeight = useCallback((productId: string, grams: number) => {
     setSelectedWeights((prev) => ({ ...prev, [productId]: grams }));
+  }, []);
+
+  const handleSelectModalCut = useCallback((product: Product, cut: string) => {
+    setSelectedCuts((prev) => ({ ...prev, [product.id]: cut }));
+  }, []);
+
+  const handleCloseProductModal = useCallback(() => {
+    setActiveProduct(null);
   }, []);
 
   const handleSelectCut = useCallback(
@@ -2946,18 +2964,18 @@ export default function Storefront({
 
       {/* Chromatic Product Detail Studio Modal */}
       <ProductDetailModal
-        product={activeProduct}
-        onClose={() => setActiveProduct(null)}
-        selectedGrams={activeProduct ? getProductWeight(activeProduct.id) : 250}
-        onSelectWeight={(productId, grams) =>
-          setSelectedWeights((prev) => ({ ...prev, [productId]: grams }))
-        }
-        selectedCut={activeProduct ? getProductCut(activeProduct) : "Whole"}
-        onSelectCut={(product, cut) =>
-          setSelectedCuts((prev) => ({ ...prev, [product.id]: cut }))
-        }
+        product={resolvedActiveProduct}
+        products={activeDetailProducts}
+        onSelectProduct={setActiveProduct}
+        onClose={handleCloseProductModal}
+        selectedWeights={selectedWeights}
+        selectedGrams={resolvedActiveProduct ? getProductWeight(resolvedActiveProduct.id) : 250}
+        onSelectWeight={handleSelectWeight}
+        selectedCuts={selectedCuts}
+        selectedCut={resolvedActiveProduct ? getProductCut(resolvedActiveProduct) : "Whole"}
+        onSelectCut={handleSelectModalCut}
         cart={cart}
-        onAddToCart={(product) => addToCart(product)}
+        onAddToCart={handleAddSingleProduct}
         onUpdateQty={updateQty}
         muted={muted}
         onToggleMuted={toggleMuted}
