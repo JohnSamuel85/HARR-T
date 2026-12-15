@@ -87,6 +87,37 @@ function getDefaultCutForProduct(product: Product): string {
   );
 }
 
+function calculateProduceTotalPrice(
+  product: Product,
+  grams: number,
+  cut: string
+): number {
+  const mult = grams / 250;
+  const basePrice = Math.round(Number(product.base_price_250g) * mult);
+  const cutFee =
+    cut !== "Whole" ? Math.round(Number(product.cutting_charge) * mult) : 0;
+  return basePrice + cutFee;
+}
+
+function resolveProductSelection(
+  item: Product,
+  isCurrent: boolean,
+  selectedWeights: Record<string, number> | undefined,
+  selectedGrams: number,
+  selectedCuts: Record<string, string> | undefined,
+  selectedCut: string
+) {
+  const grams =
+    selectedWeights?.[item.id] ?? (isCurrent ? selectedGrams : 250);
+  const cut =
+    selectedCuts?.[item.id] ??
+    (isCurrent ? selectedCut : getDefaultCutForProduct(item));
+  const totalPrice = calculateProduceTotalPrice(item, grams, cut);
+  const cartKey = `${item.id}_${grams}_${cut}`;
+
+  return { grams, cut, totalPrice, cartKey };
+}
+
 function applyElasticResistance(overscroll: number, containerWidth: number): number {
   const maxElastic = Math.min(84, Math.max(44, containerWidth * 0.18));
   return maxElastic * (1 - Math.exp(-Math.abs(overscroll) / (maxElastic * 1.8)));
@@ -134,31 +165,23 @@ const ProductSlide = memo(function ProductSlide({
   palette,
   selectedGrams,
   selectedCut,
-  existingCartItem,
   isDark,
   isActive,
   isDraggingHorizontalRef,
   muted,
   onSelectWeight,
   onSelectCut,
-  onAddToCart,
-  onUpdateQty,
-  onClose,
 }: {
   product: Product;
   palette: ProducePalette;
   selectedGrams: number;
   selectedCut: string;
-  existingCartItem: CartItem | undefined;
   isDark: boolean;
   isActive: boolean;
   isDraggingHorizontalRef: MutableRefObject<boolean>;
   muted: boolean;
   onSelectWeight: (productId: string, grams: number) => void;
   onSelectCut: (product: Product, cut: string) => void;
-  onAddToCart: (product: Product) => void;
-  onUpdateQty: (key: string, delta: number) => void;
-  onClose: () => void;
 }) {
   const stageRef = useRef<HTMLDivElement | null>(null);
 
@@ -205,16 +228,14 @@ const ProductSlide = memo(function ProductSlide({
   };
 
   const mult = selectedGrams / 250;
-  const basePrice = Math.round(Number(product.base_price_250g) * mult);
-  const cutFee =
-    selectedCut !== "Whole"
-      ? Math.round(Number(product.cutting_charge) * mult)
-      : 0;
-  const totalPrice = basePrice + cutFee;
-  const activeKey = `${product.id}_${selectedGrams}_${selectedCut}`;
+  const totalPrice = calculateProduceTotalPrice(
+    product,
+    selectedGrams,
+    selectedCut
+  );
 
   return (
-    <div className="p-4 sm:p-7 lg:p-9">
+    <div className="px-4 pt-4 pb-6 sm:px-7 sm:pt-7 sm:pb-8 lg:px-9 lg:pt-9 lg:pb-8">
       {/* Top Minimal Studio Bar (right padding reserves exact slot for stationary Mute & Close controls) */}
       <div className="min-h-[40px] flex items-center justify-between gap-3 mb-5 pr-[96px]">
         <div
@@ -601,84 +622,6 @@ const ProductSlide = memo(function ProductSlide({
               </span>
             ))}
           </div>
-
-          {/* Primary CTA / Live Stepper */}
-          <div className="pt-1 flex items-center gap-3">
-            {existingCartItem ? (
-              <div className="w-full flex flex-wrap items-center justify-between gap-3">
-                <div
-                  className="inline-flex items-center rounded-full p-1 border"
-                  style={{
-                    background: palette.ctaGradient,
-                    borderColor: "rgba(255,255,255,0.22)",
-                    boxShadow: `0 14px 28px -8px ${palette.shadowColor}`,
-                  }}
-                >
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.88 }}
-                    onClick={() => {
-                      playCartSnap(muted, false);
-                      onUpdateQty(activeKey, -1);
-                    }}
-                    aria-label="Decrease quantity"
-                    className="w-11 h-11 rounded-full flex items-center justify-center text-white hover:bg-white/15 transition-colors"
-                  >
-                    <IconMinus className="w-4 h-4" />
-                  </motion.button>
-                  <span className="px-4 font-display font-extrabold text-base text-white tabular-nums">
-                    {existingCartItem.quantity} in basket
-                  </span>
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.88 }}
-                    onClick={() => {
-                      playCartSnap(muted, true);
-                      onUpdateQty(activeKey, 1);
-                    }}
-                    aria-label="Increase quantity"
-                    className="w-11 h-11 rounded-full flex items-center justify-center text-white hover:bg-white/15 transition-colors"
-                  >
-                    <IconPlus className="w-4 h-4" />
-                  </motion.button>
-                </div>
-
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.96 }}
-                  onClick={onClose}
-                  className="inline-flex items-center gap-1.5 px-5 py-3.5 rounded-full font-extrabold text-xs border transition-colors"
-                  style={{
-                    backgroundColor: isDark
-                      ? "rgba(217, 249, 157, 0.16)"
-                      : palette.tint,
-                    borderColor: isDark
-                      ? "#D9F99D"
-                      : `${palette.primary}35`,
-                    color: isDark ? "#D9F99D" : palette.primary,
-                  }}
-                >
-                  <IconCheck className="w-4 h-4" />
-                  <span>Done</span>
-                </motion.button>
-              </div>
-            ) : (
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.98 }}
-                whileHover={{ y: -1 }}
-                onClick={() => onAddToCart(product)}
-                className="w-full rounded-full py-4 px-6 flex items-center justify-center gap-2.5 font-display font-extrabold text-sm sm:text-base text-white cursor-pointer tabular-nums"
-                style={{
-                  background: palette.ctaGradient,
-                  boxShadow: `0 16px 32px -10px ${palette.shadowColor}, inset 0 1px 1px rgba(255,255,255,0.32)`,
-                }}
-              >
-                <IconPlus className="w-4 h-4" />
-                <span>Add to Prep Basket • ₹{totalPrice}</span>
-              </motion.button>
-            )}
-          </div>
         </div>
       </div>
     </div>
@@ -726,6 +669,7 @@ function ProductDetailStudioOverlay({
   });
 
   const scrollBackdropRef = useRef<HTMLDivElement | null>(null);
+  const scrollContentRef = useRef<HTMLDivElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const activeSlideRef = useRef<HTMLDivElement | null>(null);
 
@@ -752,6 +696,7 @@ function ProductDetailStudioOverlay({
     floor: currentIndex,
     ceil: currentIndex,
   });
+  const [dragPreviewIndex, setDragPreviewIndex] = useState<number | null>(null);
   const isDraggingHorizontalRef = useRef(false);
 
   const trackX = useMotionValue(0);
@@ -871,6 +816,10 @@ function ProductDetailStudioOverlay({
         ? prev
         : { floor: nextFloor, ceil: nextCeil }
     );
+    if (isDraggingHorizontalRef.current) {
+      const nearest = Math.max(0, Math.min(maxIdx, Math.round(pos)));
+      setDragPreviewIndex((prev) => (prev === nearest ? prev : nearest));
+    }
   });
 
   // Sync track position and smooth height adjustment when active product changes
@@ -893,6 +842,9 @@ function ProductDetailStudioOverlay({
           ? prev
           : { floor: currentIndex, ceil: currentIndex }
       );
+    }
+    if (!isDraggingHorizontalRef.current) {
+      setDragPreviewIndex((prev) => (prev === null ? prev : null));
     }
 
     const fromHeight = prevViewportHeightRef.current;
@@ -925,9 +877,9 @@ function ProductDetailStudioOverlay({
     }
   }, [product.id, currentIndex, trackX]);
 
-  // Smoothly reset vertical scroll on mobile if scrolled down before swiping to next item
+  // Smoothly reset vertical scroll inside the card if scrolled down before swiping to next item
   const resetModalVerticalScrollIfNeeded = useCallback(() => {
-    const scroller = scrollBackdropRef.current;
+    const scroller = scrollContentRef.current;
     if (scroller && scroller.scrollTop > 20) {
       scroller.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -1124,6 +1076,7 @@ function ProductDetailStudioOverlay({
       s.lock = "idle";
       detachWindowListeners();
       isDraggingHorizontalRef.current = false;
+      setDragPreviewIndex(null);
       viewportRef.current?.classList.remove("select-none");
 
       const w = slideWidthRef.current;
@@ -1379,6 +1332,21 @@ function ProductDetailStudioOverlay({
     return map;
   }, [cart]);
 
+  const displayIndex = dragPreviewIndex ?? currentIndex;
+  const displayProduct = productList[displayIndex] ?? product;
+  const displayPalette = getProducePalette(displayProduct);
+  const displayIsCurrent = displayProduct.id === product.id;
+  const { totalPrice: displayTotalPrice, cartKey: displayCartKey } =
+    resolveProductSelection(
+      displayProduct,
+      displayIsCurrent,
+      selectedWeights,
+      selectedGrams,
+      selectedCuts,
+      selectedCut
+    );
+  const displayCartItem = cartByKey.get(displayCartKey);
+
   return (
     <motion.div
       key="product-detail-studio-overlay"
@@ -1407,7 +1375,7 @@ function ProductDetailStudioOverlay({
         })}
       </div>
 
-      {/* Scrollable centering container */}
+      {/* Centering backdrop container */}
       <div
         ref={scrollBackdropRef}
         onClick={(e) => {
@@ -1417,7 +1385,7 @@ function ProductDetailStudioOverlay({
           }
           if (e.target === e.currentTarget) onClose();
         }}
-        className="relative z-10 h-full w-full overflow-y-auto overscroll-contain flex items-start sm:items-center justify-center p-2.5 sm:p-6 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+        className="relative z-10 h-full w-full overflow-hidden flex items-center justify-center pt-[max(0.625rem,env(safe-area-inset-top))] sm:pt-[max(1.5rem,env(safe-area-inset-top))] pl-[max(0.625rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-[max(1.5rem,calc(1rem+env(safe-area-inset-bottom)))]"
       >
         <motion.div
           initial={{ opacity: 0, y: 24, scale: 0.96 }}
@@ -1426,8 +1394,8 @@ function ProductDetailStudioOverlay({
           transition={IOS_SHEET_SPRING}
           role="dialog"
           aria-modal="true"
-          aria-label={product.name_en}
-          className="relative w-full max-w-5xl rounded-[28px] sm:rounded-[34px] my-auto overflow-hidden"
+          aria-label={displayProduct.name_en}
+          className="relative w-full max-w-5xl max-h-full flex flex-col rounded-[28px] sm:rounded-[34px] my-auto overflow-hidden"
           style={{
             background: isDark
               ? "rgba(16, 22, 20, 0.72)"
@@ -1492,79 +1460,174 @@ function ProductDetailStudioOverlay({
             </motion.button>
           </div>
 
-          {/* Swipeable Horizontal Carousel Viewport */}
+          {/* Independently Scrollable Product Info Container */}
           <div
-            ref={viewportRef}
-            onPointerDown={handleSwipePointerDown}
-            onClickCapture={handleSwipeClickCapture}
-            className="relative w-full overflow-hidden touch-pan-y overscroll-x-contain"
+            ref={scrollContentRef}
+            className="flex-1 min-h-0 w-full overflow-y-auto overscroll-contain prepit-scroll-container"
           >
-            <motion.div
-              style={{ x: trackX }}
-              className="relative w-full will-change-transform"
+            {/* Swipeable Horizontal Carousel Viewport */}
+            <div
+              ref={viewportRef}
+              onPointerDown={handleSwipePointerDown}
+              onClickCapture={handleSwipeClickCapture}
+              className="relative w-full overflow-hidden touch-pan-y overscroll-x-contain"
             >
-              {renderedIndices.map((idx) => {
-                const item = productList[idx];
-                if (!item) return null;
-                const isCurrent = idx === currentIndex;
-                const itemPalette = getProducePalette(item);
-                const itemGrams =
-                  selectedWeights?.[item.id] ??
-                  (isCurrent ? selectedGrams : 250);
-                const itemCut =
-                  selectedCuts?.[item.id] ??
-                  (isCurrent ? selectedCut : getDefaultCutForProduct(item));
-                const itemKey = `${item.id}_${itemGrams}_${itemCut}`;
-                const itemCartEntry = cartByKey.get(itemKey);
+              <motion.div
+                style={{ x: trackX }}
+                className="relative w-full will-change-transform"
+              >
+                {renderedIndices.map((idx) => {
+                  const item = productList[idx];
+                  if (!item) return null;
+                  const isCurrent = idx === currentIndex;
+                  const itemPalette = getProducePalette(item);
+                  const { grams: itemGrams, cut: itemCut } =
+                    resolveProductSelection(
+                      item,
+                      isCurrent,
+                      selectedWeights,
+                      selectedGrams,
+                      selectedCuts,
+                      selectedCut
+                    );
 
-                return (
-                  <div
-                    key={item.id}
-                    ref={isCurrent ? activeSlideRef : undefined}
-                    aria-hidden={!isCurrent}
-                    inert={!isCurrent}
-                    style={
-                      isCurrent
-                        ? {
-                            transform:
-                              slideWidth > 0
-                                ? `translate3d(${idx * 100}%, 0, 0)`
-                                : "translate3d(0, 0, 0)",
-                          }
-                        : {
-                            position: "absolute",
-                            top: 0,
-                            left: 0,
-                            width: "100%",
-                            transform: `translate3d(${idx * 100}%, 0, 0)`,
-                          }
-                    }
-                    className={
-                      isCurrent
-                        ? "relative w-full"
-                        : "pointer-events-none select-none"
-                    }
+                  return (
+                    <div
+                      key={item.id}
+                      ref={isCurrent ? activeSlideRef : undefined}
+                      aria-hidden={!isCurrent}
+                      inert={!isCurrent}
+                      style={
+                        isCurrent
+                          ? {
+                              transform:
+                                slideWidth > 0
+                                  ? `translate3d(${idx * 100}%, 0, 0)`
+                                  : "translate3d(0, 0, 0)",
+                            }
+                          : {
+                              position: "absolute",
+                              top: 0,
+                              left: 0,
+                              width: "100%",
+                              transform: `translate3d(${idx * 100}%, 0, 0)`,
+                            }
+                      }
+                      className={
+                        isCurrent
+                          ? "relative w-full"
+                          : "pointer-events-none select-none"
+                      }
+                    >
+                      <ProductSlide
+                        product={item}
+                        palette={itemPalette}
+                        selectedGrams={itemGrams}
+                        selectedCut={itemCut}
+                        isDark={isDark}
+                        isActive={isCurrent}
+                        isDraggingHorizontalRef={isDraggingHorizontalRef}
+                        muted={muted}
+                        onSelectWeight={onSelectWeight}
+                        onSelectCut={onSelectCut}
+                      />
+                    </div>
+                  );
+                })}
+              </motion.div>
+            </div>
+          </div>
+
+          {/* Persistent Bottom Action Area inside the product detail card */}
+          <div
+            data-no-swipe="true"
+            onPointerDownCapture={() => {
+              suppressClickUntilRef.current = 0;
+            }}
+            className="shrink-0 relative z-20 px-4 pt-3 pb-4 sm:px-7 sm:pt-4 sm:pb-5 lg:px-9 lg:pt-4 lg:pb-6"
+            style={{
+              borderTop: isDark
+                ? "1px solid rgba(255, 255, 255, 0.1)"
+                : `1px solid ${displayPalette.primary}1A`,
+              background: isDark
+                ? "rgba(12, 18, 16, 0.42)"
+                : "rgba(255, 252, 249, 0.48)",
+            }}
+          >
+            {displayCartItem ? (
+              <div className="w-full flex flex-wrap items-center justify-between gap-3">
+                <div
+                  className="inline-flex items-center rounded-full p-1 border"
+                  style={{
+                    background: displayPalette.ctaGradient,
+                    borderColor: "rgba(255,255,255,0.22)",
+                    boxShadow: `0 14px 28px -8px ${displayPalette.shadowColor}`,
+                  }}
+                >
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.88 }}
+                    onClick={() => {
+                      playCartSnap(muted, false);
+                      onUpdateQty(displayCartKey, -1);
+                    }}
+                    aria-label="Decrease quantity"
+                    className="w-11 h-11 rounded-full flex items-center justify-center text-white hover:bg-white/15 transition-colors"
                   >
-                    <ProductSlide
-                      product={item}
-                      palette={itemPalette}
-                      selectedGrams={itemGrams}
-                      selectedCut={itemCut}
-                      existingCartItem={itemCartEntry}
-                      isDark={isDark}
-                      isActive={isCurrent}
-                      isDraggingHorizontalRef={isDraggingHorizontalRef}
-                      muted={muted}
-                      onSelectWeight={onSelectWeight}
-                      onSelectCut={onSelectCut}
-                      onAddToCart={onAddToCart}
-                      onUpdateQty={onUpdateQty}
-                      onClose={onClose}
-                    />
-                  </div>
-                );
-              })}
-            </motion.div>
+                    <IconMinus className="w-4 h-4" />
+                  </motion.button>
+                  <span className="px-4 font-display font-extrabold text-base text-white tabular-nums">
+                    {displayCartItem.quantity} in basket
+                  </span>
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.88 }}
+                    onClick={() => {
+                      playCartSnap(muted, true);
+                      onUpdateQty(displayCartKey, 1);
+                    }}
+                    aria-label="Increase quantity"
+                    className="w-11 h-11 rounded-full flex items-center justify-center text-white hover:bg-white/15 transition-colors"
+                  >
+                    <IconPlus className="w-4 h-4" />
+                  </motion.button>
+                </div>
+
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.96 }}
+                  onClick={onClose}
+                  className="inline-flex items-center gap-1.5 px-5 py-3.5 rounded-full font-extrabold text-xs border transition-colors"
+                  style={{
+                    backgroundColor: isDark
+                      ? "rgba(217, 249, 157, 0.16)"
+                      : displayPalette.tint,
+                    borderColor: isDark
+                      ? "#D9F99D"
+                      : `${displayPalette.primary}35`,
+                    color: isDark ? "#D9F99D" : displayPalette.primary,
+                  }}
+                >
+                  <IconCheck className="w-4 h-4" />
+                  <span>Done</span>
+                </motion.button>
+              </div>
+            ) : (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.98 }}
+                whileHover={{ y: -1 }}
+                onClick={() => onAddToCart(displayProduct)}
+                className="w-full rounded-full py-4 px-6 flex items-center justify-center gap-2.5 font-display font-extrabold text-sm sm:text-base text-white cursor-pointer tabular-nums"
+                style={{
+                  background: displayPalette.ctaGradient,
+                  boxShadow: `0 16px 32px -10px ${displayPalette.shadowColor}, inset 0 1px 1px rgba(255,255,255,0.32)`,
+                }}
+              >
+                <IconPlus className="w-4 h-4" />
+                <span>Add to Prep Basket • ₹{displayTotalPrice}</span>
+              </motion.button>
+            )}
           </div>
         </motion.div>
       </div>
